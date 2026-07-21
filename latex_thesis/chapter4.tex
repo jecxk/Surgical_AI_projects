@@ -1,13 +1,13 @@
 % ======================= CHAPTER 4: EXPERIMENTS AND RESULTS ==========================
 \chapter{Experiments and Results}
 
-All experiments were run on the single 4~GB GPU described in Section~3.3, with the random seed fixed at 42. Results are reported on the held-out test set of twenty videos (IDs 61--80), which no model saw during training or model selection.
+All experiments were run on the single 4~GB GPU of Section~3.3 (seed 42). Results are reported on the held-out test set of twenty videos (IDs 61--80), which no model saw during training or model selection.
 
 \section{Comparison of the Three Models}
 
 \subsection{Overall Results}
 
-Table~\ref{tab:model_comparison} reports accuracy and macro-F1 for the three models, before and after median smoothing.
+Table~\ref{tab:model_comparison} reports accuracy and macro-F1 for the three architectures, each measured on the raw per-frame predictions and after the length-15 median filter.
 
 \begin{table}[H]
 \centering
@@ -24,25 +24,9 @@ M2 --- EfficientNet-B3 + TCN   & 0.818 & 0.739 & 0.824 & 0.748 \\
 \end{tabular}
 \end{table}
 
-The Swin-Transformer M3 is best on every metric, with a smoothed macro-F1 of \textbf{0.815}---3.4 points above the ResNet-LSTM and 6.7 points above the EfficientNet-TCN. Its accuracy of 0.862 is in the same range as Trans-SVNet~\cite{gao2021transsvnet} on this dataset, even though it was trained on a single 4~GB laptop GPU. Figure~\ref{fig:arch_compare} plots each model's score against its number of parameters: M3 wins without being the largest model, and M1 has more parameters yet scores lower, so model size is not what limits the result here.
+The Swin-Transformer M3 is best on every metric, reaching a smoothed macro-F1 of $0.815$---$3.4$ points above the ResNet-LSTM (M1) and $6.7$ above the EfficientNet-TCN (M2). Its accuracy of $0.862$ is in the range of Trans-SVNet~\cite{gao2021transsvnet}, despite the 4~GB GPU and eight-frame window. Median smoothing adds only about half a point of macro-F1, so the performance comes from the network, not the post-filter. The ranking mirrors the literature (attention edging out recurrence and convolution), but here the margins are established under an identical recipe, so they reflect the architecture alone.
 
-\begin{figure}[H]
-\centering
-\includegraphics[width=\figwidth]{figures/arch_compare.png}
-\caption{Model size versus macro-F1. The Swin-Transformer (M3) scores highest without being the largest; the EfficientNet-TCN (M2) is the smallest and the weakest, partly because its Stage-3 fine-tuning was cut short by limited memory.}
-\label{fig:arch_compare}
-\end{figure}
-
-\subsection{Training Dynamics}
-
-Figure~\ref{fig:training_history} shows the loss and accuracy curves for the three models over the three stages. M1 and M3 train smoothly, and their validation accuracy jumps once the backbone is unfrozen in Stage 3. M2's curve is shorter: with the EfficientNet-B3 backbone unfrozen, memory use reached about 97\% of the 4~GB limit and only part of Stage 3 finished, so M2's numbers are a lower bound on what it could reach with more memory.
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=\textwidth]{figures/train_history.png}
-\caption{Training and validation loss and accuracy over epochs for the three models. M3 shows the clearest jump in Stage 3; M2's run is cut short by limited memory during backbone fine-tuning.}
-\label{fig:training_history}
-\end{figure}
+The relationship between macro-F1 and parameter count is not monotone: M3 is best without being the largest, and M1, the largest, scores below it. Size does not explain the ranking; how each temporal model uses context does---global attention (M3) beating recurrence (M1) and dilated convolution (M2) under the same budget. The training curves confirm that M1 and M3 jump in validation accuracy when the backbone is unfrozen in Stage~3, direct evidence that end-to-end fine-tuning drives the final accuracy; M2's run is the exception, as its unfrozen backbone reached about 97\% of the 4~GB limit and only part of Stage~3 completed, so its numbers are a lower bound rather than a fundamental limit of temporal convolutional models.
 
 \subsection{Per-Phase Analysis}
 
@@ -67,7 +51,7 @@ Gallbladder retraction    & 0.727 & 0.764 & 0.745 \\
 \end{tabular}
 \end{table}
 
-The two common phases have the highest F1, as expected. The weakest is Cleaning and coagulation (recall 0.663): the model often mistakes cleaning for the surrounding dissection phase, which also shows up in the confusion matrix (Figure~\ref{fig:confusion_m3}). Importantly, all seven phases are above F1 $=0.70$, so the class-weighted loss does prevent the model from collapsing onto the common phases.
+The two dominant phases attain the highest F1, as expected. The weakest is Cleaning and coagulation (F1 $=0.700$, recall $0.663$): the model often labels cleaning frames as the surrounding dissection phase, since irrigation and coagulation are interleaved with dissection and look similar---visible as off-diagonal mass in the confusion matrix (Figure~\ref{fig:confusion_m3}). Crucially for the imbalance problem, every phase exceeds F1 $=0.70$, including the three rarest; the class-weighted loss prevents the collapse onto frequent phases that an unweighted objective would produce.
 
 \begin{figure}[H]
 \centering
@@ -99,9 +83,9 @@ A4 & disable median smoothing            & 0.775 & $-0.6\%$ \\
 \end{tabular}
 \end{table}
 
-Three points stand out. First, removing the tool task (A1) costs 1.6 points of macro-F1, confirming that the extra task helps, as EndoNet first noted~\cite{twinanda2017endonet}. Second, removing class weighting (A2) costs 2.0 points, but the loss is uneven: the two rarest phases---Gallbladder retraction and packaging---drop 5.1 and 2.8 points of per-phase F1, while the common Calot phase actually gains 0.7. This is exactly the problem class weighting is meant to fix. Third, A4 shows what the median filter does: it barely changes macro-F1 ($+0.6\%$) but improves the edit score by about 35\%, so its main job is cleaning up the phase sequence, not improving per-frame accuracy. Doubling the sequence length (A3) gives only $+0.6\%$, which means the eight-second window already covers most of the useful context.
+Removing the tool task (A1) costs $1.6$ points, confirming the multi-task benefit EndoNet first reported~\cite{twinanda2017endonet}. Removing class weighting (A2) costs $2.0$ points, distributed tellingly: the two rarest phases (retraction, packaging) lose $5.1$ and $2.8$ points of per-phase F1 while the dominant Calot phase gains $0.7$---the model reallocates capacity toward frequent phases exactly as an unweighted objective would, which is what class weighting prevents. Disabling the median filter (A4) barely moves macro-F1 ($-0.6$) but degrades the edit score by $\sim$35\%, so its role is cleaning up the phase \emph{sequence}, not per-frame accuracy. Doubling the window (A3) yields only $+0.6$, so eight seconds already captures most of the useful context.
 
-Together, class weighting and the tool task are worth almost four points of macro-F1---about the same as the 3.4-point gap between the best and worst architecture. This is the main evidence that, on Cholec80, the training recipe matters as much as the backbone.
+Summed, class weighting and the tool task account for almost four points of macro-F1---close to the $3.4$-point gap between the best and worst architecture. On Cholec80 the training recipe contributes as much as the backbone, and a study that varies both at once cannot see this.
 
 \section{Ensemble Results}
 
@@ -123,16 +107,16 @@ Ensemble --- majority voting              & 0.857 & 0.799 \\
 \end{tabular}
 \end{table}
 
-The F1-weighted average beats the best single model by 1.0 point of macro-F1, with M3 getting the largest weight (0.355), then M1 (0.327) and M2 (0.318). The weights are almost equal, which suggests the three models are each capable but make similar mistakes---they tend to be wrong on the same hard frames (usually near phase changes) rather than on different ones. This is why the next section turns to decoding and calibration: if the remaining errors are concentrated and structured, a better decoder may help more than adding more models.
+The validation-weighted average is the best combination, exceeding the best single model by $1.0$ point of macro-F1, with near-equal weights (M3 $0.355$, M1 $0.327$, M2 $0.318$). The modest gain indicates that the models err on the \emph{same} frames---their mistakes are correlated, concentrated near phase changes, so averaging cannot cancel them. This motivates the rest of the chapter: if the residual errors are structurally located, a decoder that exploits temporal structure should help more than adding models.
 
 \section{Real-Time Decoding and Calibration}
 \label{sec:calibration}
 
-This section compares the real-time decoder of Section~\ref{sec:decoding} with the baselines, using the same per-frame scores for every method so that any difference comes only from the decoding step.
+This section compares the causal decoder of Section~\ref{sec:decoding} with the baselines, using the same per-frame scores throughout so any difference comes only from decoding.
 
 \subsection{Calibration}
 
-Table~\ref{tab:calibration} reports validation ECE and NLL before and after temperature scaling. M1, the most over-confident model, gains the most---its ECE drops by 66\%. For all three models the best temperature is above 1.0, the sign of over-confidence. Figure~\ref{fig:reliability} shows the reliability diagrams: the raw accuracy sits below the diagonal in the high-confidence bins, and temperature scaling pulls the curve back toward the diagonal.
+Table~\ref{tab:calibration} reports validation ECE and NLL before and after temperature scaling. M1, the most over-confident, benefits most: its ECE falls from $0.109$ to $0.037$ ($66\%$). M2 and M3 start closer to calibrated, so their ECE barely moves, but their NLL still drops, meaning the full distribution moves closer to the truth. Every fitted temperature exceeds $1.0$, the signature of over-confidence~\cite{guo2017calibration}; on a reliability diagram the raw accuracy sits below the diagonal in the high-confidence bins, and scaling pulls it back toward the diagonal.
 
 \begin{table}[H]
 \centering
@@ -148,13 +132,6 @@ M3 --- Swin-Transformer & 1.20 & 0.074 & 0.070 & 0.688 & 0.667 \\
 \bottomrule
 \end{tabular}
 \end{table}
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=\textwidth]{figures/reliability.png}
-\caption{Reliability diagrams on the validation set. Grey bars are the raw accuracy in each confidence bin; the teal curve is after temperature scaling; the dashed diagonal is perfect calibration. M1 moves the most toward the diagonal.}
-\label{fig:reliability}
-\end{figure}
 
 \subsection{Decoder Benchmark}
 
@@ -187,7 +164,14 @@ Offline (full video) $\dagger$ & 91.8 / 0.859 & 91.8 / 0.849 & 90.1 / 0.832 \\
 
 \subsection{Statistical Significance}
 
-Because the average gains look small, a per-video test is important. Table~\ref{tab:significance} reports a paired Wilcoxon signed-rank test and Cohen's $d$ over the twenty test videos, comparing the proposed decoder with the raw predictions. All three models show a clear, consistent improvement ($p < 0.001$, $d > 0.97$): the gain is small in size but holds across videos rather than being driven by a few outliers. The decoder takes 0.011--0.024~ms per frame, far below the 40~ms available between frames in 25~fps video. Figure~\ref{fig:transition_significance} shows the learned transition table and the per-video gains side by side.
+The average gains are small, so a per-video test is needed to show they are real. Table~\ref{tab:significance} reports a paired Wilcoxon signed-rank test and Cohen's $d$ over the twenty test videos, comparing the proposed decoder against the raw predictions. All three models improve significantly and consistently ($p < 0.001$, $d > 0.97$): each video gains only a fraction of a point, but almost every video improves, so the effect is systematic rather than driven by outliers---which is what the large $d$ (gain small on the accuracy scale, large relative to its across-video variance) reflects. The decoder runs in $0.011$--$0.024$~ms per frame, so the improvement is essentially free. Figure~\ref{fig:transition_significance} shows the learned transition table and the per-video gains together.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/transition_significance.png}
+\caption{Left: the learned per-second transition table, strongly diagonal with the remaining weight on the next phase. Right: per-video accuracy gain of the proposed decoder over the raw predictions, with Cohen's $d$ and the Wilcoxon $p$-value.}
+\label{fig:transition_significance}
+\end{figure}
 
 \begin{table}[H]
 \centering
@@ -204,28 +188,19 @@ M3 --- Swin-Transformer & $+0.76$ & $0.0001$  & 0.98 \\
 \end{tabular}
 \end{table}
 
-\begin{figure}[H]
-\centering
-\includegraphics[width=\textwidth]{figures/transition_significance.png}
-\caption{Left: the learned per-second transition table, strongly diagonal with the remaining weight on the next phase, matching the fixed phase order. Right: per-video accuracy gain of the proposed decoder over the raw predictions, with Cohen's $d$ and the Wilcoxon $p$-value.}
-\label{fig:transition_significance}
-\end{figure}
-
-\subsection{Qualitative Example}
-
-Figure~\ref{fig:timeline} shows the predicted phase timeline for one test video. The raw predictions flip back and forth, especially early on; the proposed decoder removes most of these flips and follows the ground truth much more closely.
+The predicted timeline for one test video (Figure~\ref{fig:timeline}) makes the effect concrete: the raw predictions flicker between neighbouring phases early in the operation, whereas the proposed decoder suppresses almost all of these flips and tracks the ground truth closely---the qualitative counterpart of the improved edit score.
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{figures/timeline.png}
-\caption{Phase timeline for one test video (M3). The raw predictions (middle) flip often; the proposed decoder (bottom) is much smoother and stays close to the ground truth (top).}
+\caption{Phase timeline for one test video (M3). The raw predictions (middle) flip often; the proposed decoder (bottom) is smoother and stays close to the ground truth (top).}
 \label{fig:timeline}
 \end{figure}
 
 \section{Errors Near Phase Changes versus Inside Phases}
 \label{sec:boundary}
 
-On Cholec80, label disagreement is concentrated at the phase changes, where even human annotators differ on the exact moment of transition. To see where each decoder helps, the test frames are split into those \textbf{near a phase change} (within $\pm5$~s of a true transition) and those \textbf{inside a phase} (everywhere else). Table~\ref{tab:boundary} reports the split for M3, and Figure~\ref{fig:boundary} shows it.
+Label disagreement on Cholec80 is concentrated at the phase changes, where even expert annotators differ on the exact transition frame, so aggregate accuracy blends two regimes of very different difficulty. To separate them, the test frames are split into those \textbf{near a phase change} (within $\pm5$~s of a true transition) and those \textbf{inside a phase} (all others). This reveals not just how well a decoder does but \emph{where} its errors lie. Table~\ref{tab:boundary} reports the split for M3 and Figure~\ref{fig:boundary} visualises it.
 
 \begin{table}[H]
 \centering
@@ -251,4 +226,4 @@ Offline (full video) $\dagger$ & 62.8\% & 91.0\% \\
 \label{fig:boundary}
 \end{figure}
 
-Two points stand out. First, the proposed decoder is the \textbf{best near phase changes} (63.2\%), even above the offline upper bound (62.8\%): the offline decoder's hard rule that phases cannot go backwards sometimes delays a transition, while the soft learned table follows the labelled timing more flexibly. Second, the whole 4.2-point gap between the offline decoder and the best real-time decoder is \emph{inside} the phases ($86.8 \to 91.0$), not at the changes. The offline decoder's advantage is fixing brief mistakes inside long stable phases by looking at future frames---something a real-time decoder cannot do. To our knowledge this split has not been measured before on Cholec80, and it points to a clear next step: letting the decoder look a few seconds ahead would close most of the gap while still being usable in near-real time.
+The decomposition yields two findings. First, the causal decoder is strongest \emph{near phase changes} ($63.2\%$), edging out even the non-causal offline upper bound ($62.8\%$): the offline decoder's hard non-decreasing rule occasionally delays a transition until its evidence is overwhelming, whereas the soft learned table follows the annotated timing more flexibly. Second, the entire $4.2$-point gap between the offline and best real-time decoder lies \emph{inside} the phases ($86.8\%\to91.0\%$), not at the transitions: the offline advantage comes solely from correcting brief interior mistakes---a confident but wrong frame inside a long stable phase---using future frames a causal decoder cannot see. To our knowledge this split has not been reported on Cholec80, and it makes the trade-off precise: a real-time system gives up only interior error-correction, which a short bounded look-ahead would largely recover.

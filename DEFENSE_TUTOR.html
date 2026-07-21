@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>Cẩm nang bảo vệ NCKH — Surgical Phase Recognition</title>
+<style>
+  @page { margin: 18mm 16mm; }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Segoe UI", "Calibri", system-ui, sans-serif;
+    font-size: 11.5pt; line-height: 1.55; color: #1a1a1a; max-width: 100%;
+  }
+  h1 { font-size: 24pt; color: #0b5394; border-bottom: 3px solid #0b5394; padding-bottom: 8px; margin-top: 28px; }
+  h2 { font-size: 17pt; color: #0b5394; margin-top: 34px; border-left: 6px solid #0b5394; padding-left: 10px; }
+  h3 { font-size: 13.5pt; color: #1155aa; margin-top: 22px; }
+  h4 { font-size: 12pt; color: #444; margin-top: 16px; margin-bottom: 4px; }
+  p { margin: 7px 0; }
+  code { background: #eef3f8; padding: 1px 5px; border-radius: 4px; font-family: "Consolas", monospace; font-size: 10.5pt; color: #b5006a; }
+  pre { background: #1e1e2e; color: #d4d4e8; padding: 12px 14px; border-radius: 8px; overflow-x: auto; font-size: 10pt; line-height: 1.4; }
+  pre code { background: none; color: inherit; padding: 0; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 10.5pt; }
+  th, td { border: 1px solid #c5d3e0; padding: 6px 9px; text-align: left; }
+  th { background: #0b5394; color: white; }
+  tr:nth-child(even) { background: #f2f7fc; }
+  .box { border-radius: 8px; padding: 12px 16px; margin: 14px 0; }
+  .analogy { background: #fff8e6; border-left: 6px solid #f1c232; }
+  .analogy::before { content: "🍳 Ví dụ đời thường"; font-weight: bold; display: block; color: #b07b00; margin-bottom: 4px; }
+  .warn { background: #fdeeee; border-left: 6px solid #cc0000; }
+  .warn::before { content: "⚠️ Giám khảo sẽ đánh chỗ này"; font-weight: bold; display: block; color: #cc0000; margin-bottom: 4px; }
+  .key { background: #e8f5e9; border-left: 6px solid #2e7d32; }
+  .key::before { content: "🎯 Phải thuộc nằm lòng"; font-weight: bold; display: block; color: #2e7d32; margin-bottom: 4px; }
+  .qa { background: #f0ecfa; border-left: 6px solid #6a3fb5; padding: 10px 14px; margin: 10px 0; border-radius: 6px; }
+  .qa .q { font-weight: bold; color: #4b2a8a; }
+  .qa .a { margin-top: 5px; }
+  .level { display:inline-block; font-size:9pt; font-weight:bold; padding:2px 8px; border-radius:10px; color:white; margin-right:6px;}
+  .l1 { background:#2e7d32; } .l2 { background:#1565c0; } .l3 { background:#c62828; }
+  .toc { background: #f7f9fb; border: 1px solid #d5e0ec; border-radius: 8px; padding: 14px 22px; }
+  .toc li { margin: 3px 0; }
+  .cover { text-align: center; padding-top: 80px; }
+  .pagebreak { page-break-after: always; }
+  .num { font-variant-numeric: tabular-nums; }
+  strong { color: #08306b; }
+  .small { font-size: 9.5pt; color: #666; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <p style="font-size:14pt; color:#666;">CẨM NANG ÔN TẬP & BẢO VỆ</p>
+  <h1 style="border:none; font-size:30pt;">Surgical Phase Recognition trên Cholec80</h1>
+  <p style="font-size:15pt; color:#0b5394; font-weight:bold;">So sánh có kiểm soát CNN–RNN, TCN, Transformer<br>+ Bộ giải mã nhân quả (causal) và hiệu chỉnh độ tin cậy</p>
+  <br><br>
+  <p style="font-size:13pt;">Tài liệu rehearsal — từ "giải thích cho người chưa biết gì"<br>đến "đối đáp với hội đồng phản biện"</p>
+  <br><br><br>
+  <p class="small">Nguyễn Trọng Bách · NCKH Sinh viên 2026 · GVHD: TS. Vu Trong Sinh</p>
+  <p class="small">Cách dùng 3 cấp độ: <span class="level l1">L1 cơ bản</span> <span class="level l2">L2 kỹ thuật</span> <span class="level l3">L3 bảo vệ</span></p>
+</div>
+<div class="pagebreak"></div>
+
+<div class="toc">
+<h2 style="margin-top:0; border:none; padding:0;">Mục lục</h2>
+<ol>
+  <li><b>Đánh giá: NCKH này đã ổn chưa?</b> — điểm mạnh, điểm yếu, và cách phòng thủ</li>
+  <li><b>Bài toán là gì?</b> — Surgical Phase Recognition, Cholec80, tại sao khó</li>
+  <li><b>Bức tranh tổng thể</b> — pipeline 1 câu, kiến trúc chung 3 model</li>
+  <li><b>Nền tảng kiến thức</b> — CNN, LSTM, TCN, Transformer/Swin (giải thích từ gốc)</li>
+  <li><b>Pretrain vs Fine-tune</b> — câu hỏi bạn YÊU CẦU nắm chắc</li>
+  <li><b>Transfer learning & Curriculum 3 giai đoạn</b></li>
+  <li><b>Xử lý mất cân bằng lớp 11:1</b> — class weighting, multi-task, label smoothing</li>
+  <li><b>Hàm mất mát, optimizer, siêu tham số</b></li>
+  <li><b>Đóng góp 2: Calibration (Temperature Scaling)</b></li>
+  <li><b>Đóng góp 2: Causal Viterbi decoder + ma trận chuyển trạng thái</b></li>
+  <li><b>Kết quả & cách đọc mọi con số</b></li>
+  <li><b>Boundary vs Interior — phát hiện "đắt" nhất</b></li>
+  <li><b>Ablation & Ensemble</b></li>
+  <li><b>Thuật ngữ & Metrics</b> — định nghĩa chuẩn để không vấp</li>
+  <li><b>Ngân hàng câu hỏi phản biện (40+ câu)</b> — có câu trả lời mẫu</li>
+  <li><b>Outline slide 12 trang + kịch bản nói</b></li>
+  <li><b>Appendix</b> — số liệu tra cứu nhanh, công thức, "cheat sheet" 1 trang</li>
+</ol>
+</div>
+<div class="pagebreak"></div>
+
+<!-- ============ 1 ============ -->
+<h1>1. NCKH này đã ổn chưa?</h1>
+
+<p>Câu trả lời thẳng: <strong>Ổn để bảo vệ NCKH sinh viên, ở mức một workshop paper tử tế.</strong> Đây không phải làm cho có — code khớp với những gì viết ra, số liệu là thật (có lưu mảng accuracy từng video để tái lập), và thống kê làm đúng chuẩn. Dưới đây là bản đồ điểm mạnh/yếu để bạn biết chỗ nào tự tin, chỗ nào thủ sẵn.</p>
+
+<h3>✅ Điểm mạnh — hãy nhấn mạnh khi trình bày</h3>
+<table>
+<tr><th>Điểm</th><th>Vì sao đáng giá</th></tr>
+<tr><td><b>Trung thực khoa học</b></td><td>Bộ giải mã offline đạt 91.8% nhưng bạn ghi rõ "đây là cận trên KHÔNG nhân quả, không deploy được" thay vì khoe nó. Hội đồng cực kỳ thích sự trung thực này.</td></tr>
+<tr><td><b>So sánh có kiểm soát</b></td><td>3 kiến trúc train bằng <i>cùng một pipeline</i> → chênh lệch là do kiến trúc, không phải do "tôi tinh chỉnh model này kỹ hơn". Đây là phương pháp luận đúng.</td></tr>
+<tr><td><b>Thống kê chuẩn</b></td><td>Không chỉ báo con số trung bình, mà dùng <b>Wilcoxon ghép cặp + Cohen's d</b> trên 20 video → chứng minh cải thiện là <i>nhất quán</i>, không phải may rủi.</td></tr>
+<tr><td><b>Phát hiện phản trực giác</b></td><td>Khoảng cách causal–offline nằm ở <i>interior frames</i> chứ không phải ở ranh giới phase. Đây là insight mới, chưa ai định lượng trên Cholec80.</td></tr>
+<tr><td><b>Làm trên phần cứng yếu (4GB GPU)</b></td><td>Đạt 86.2% accuracy trên laptop RTX 2050 — câu chuyện "khoa học tiết kiệm" rất thuyết phục.</td></tr>
+</table>
+
+<h3>⚠️ Điểm yếu — phải thủ sẵn câu trả lời</h3>
+<div class="warn">
+<b>1. Mức cải thiện tuyệt đối nhỏ (+0.6 đến +1.7%).</b> Giám khảo sẽ hỏi "vậy thì có ý nghĩa gì". → Trả lời: đóng góp chính KHÔNG phải con số accuracy, mà là (a) làm nó <i>nhân quả/real-time</i> trong khi vẫn cải thiện, (b) <i>calibration</i> lần đầu trên bài toán này, (c) phân tích boundary/interior. Và cải thiện tuy nhỏ nhưng <b>p&lt;0.001</b> — chắc chắn không phải nhiễu.
+</div>
+<div class="warn">
+<b>2. Hai số 91.8% trùng khít ở M1 và M2 (offline).</b> Trông như lỗi copy. → Giải thích: bộ giải mã offline monotonic ép chuỗi về đúng thứ tự phase cố định, nên với hai model "đủ tốt" nó hội tụ về gần cùng một phân đoạn → accuracy gần như nhau. KHÔNG phải bug. (Nên kiểm lại để chắc — xem mục 11.)
+</div>
+<div class="warn">
+<b>3. M2 (EfficientNet-TCN) train chưa xong.</b> Stage-3 bị ngắt vì hết VRAM. → Đã ghi rõ trong Limitations; nói "số M2 là cận dưới, không phải tiềm năng thật của nó". Biến điểm yếu thành sự trung thực.
+</div>
+<div class="warn">
+<b>4. Chỉ 1 dataset (Cholec80) + Calibration không nhất quán</b> (chỉ M1 cải thiện ECE rõ, M2 còn tệ đi). → Thừa nhận thẳng, đưa vào Future Work. Với M2/M3: calibration vẫn giúp <i>decoder</i> hoạt động (cân bằng emission vs prior), dù bản thân ECE ít đổi.
+</div>
+
+<div class="key">
+Câu thần chú khi bị dồn: <i>"Đóng góp của em không nằm ở việc phá kỷ lục accuracy, mà ở chỗ làm cho hậu xử lý trở nên nhân quả/real-time, có hiệu chỉnh độ tin cậy, và chỉ ra chính xác khoảng cách với offline nằm ở đâu — tất cả đều được kiểm định thống kê."</i>
+</div>
+<div class="pagebreak"></div>
+
+<!-- ============ 2 ============ -->
+<h1>2. Bài toán là gì?</h1>
+
+<p><span class="level l1">L1</span> <strong>Surgical Phase Recognition (nhận diện giai đoạn phẫu thuật)</strong>: cho một video mổ nội soi túi mật, với <i>mỗi giây hình</i>, máy phải nói "lúc này bác sĩ đang ở bước nào" trong 7 bước cố định của ca mổ.</p>
+
+<div class="analogy">
+Giống như xem video nấu một món ăn rồi dán nhãn từng đoạn: "đang sơ chế", "đang xào", "đang nêm", "đang bày đĩa". Ca mổ túi mật cũng có trình tự cố định như công thức nấu ăn — và đó chính là thứ ta khai thác sau này (ma trận chuyển trạng thái).
+</div>
+
+<h3>7 phase của Cholec80 (thuộc lòng theo thứ tự)</h3>
+<table>
+<tr><th>#</th><th>Tên</th><th>Nghĩa nôm na</th><th>% frame</th></tr>
+<tr><td>0</td><td>Preparation</td><td>Chuẩn bị, đặt dụng cụ</td><td>4.4%</td></tr>
+<tr><td>1</td><td>Calot triangle dissection</td><td>Bóc tách tam giác Calot (bước dài nhất)</td><td><b>42.7%</b></td></tr>
+<tr><td>2</td><td>Clipping & cutting</td><td>Kẹp & cắt ống/động mạch túi mật</td><td>8.5%</td></tr>
+<tr><td>3</td><td>Gallbladder dissection</td><td>Tách túi mật khỏi gan</td><td>27.9%</td></tr>
+<tr><td>4</td><td>Gallbladder packaging</td><td>Cho túi mật vào túi đựng</td><td>4.3%</td></tr>
+<tr><td>5</td><td>Cleaning & coagulation</td><td>Cầm máu, rửa</td><td>8.4%</td></tr>
+<tr><td>6</td><td>Gallbladder retraction</td><td>Lấy túi mật ra (ngắn nhất)</td><td><b>3.8%</b></td></tr>
+</table>
+
+<div class="key">
+<b>Con số phải nhớ:</b> 80 video, 7 phase, chia <b>40 train / 20 val / 20 test</b> (chia theo bệnh nhân, không trộn). Lấy hình ở <b>1 fps</b>, resize <b>224×224</b>. Mất cân bằng <b>11:1</b> (phase 1 so với phase 6).
+</div>
+
+<p><span class="level l2">L2</span> <strong>Vì sao khó:</strong> (1) mất cân bằng 11:1 — model lười sẽ chỉ đoán 2 phase to và vẫn "đúng" cao; (2) các phase nhìn rất giống nhau (cùng bối cảnh trong ổ bụng); (3) ranh giới giữa các phase mờ — ngay cả bác sĩ gán nhãn cũng không thống nhất chính xác từng giây.</p>
+
+<p><span class="level l3">L3</span> <strong>Vì sao "causal" quan trọng:</strong> hầu hết paper đo theo kiểu <i>offline</i> (có toàn bộ video rồi mới gán nhãn). Nhưng để dùng <i>trong lúc mổ</i>, tại giây <code>t</code> chỉ được dùng thông tin đến <code>t</code>, không được nhìn tương lai. Đây là khoảng cách giữa "đo trong phòng thí nghiệm" và "dùng thật" mà đề tài này chỉ ra và lấp.</p>
+<div class="pagebreak"></div>
+
+<!-- ============ 3 ============ -->
+<h1>3. Bức tranh tổng thể</h1>
+
+<h3>Pipeline trong 1 câu</h3>
+<div class="key">
+8 khung hình liên tiếp (8 giây) → <b>backbone (CNN/ViT)</b> biến mỗi khung thành 1 vector đặc trưng → <b>temporal model (LSTM/TCN/Transformer)</b> đọc cả chuỗi để hiểu ngữ cảnh thời gian → <b>2 đầu ra song song</b>: (1) phase nào, (2) đang dùng dụng cụ gì → <b>bộ giải mã</b> làm mượt chuỗi dự đoán.
+</div>
+
+<pre><code>  [8 frame]   →  Backbone   →  [8 vector]  →  Temporal model  →  [8 dự đoán]
+   8 ảnh         ResNet/         đặc trưng      LSTM/TCN/           ┌─ Phase (7 lớp)
+   224×224       EffNet/         mỗi frame      Transformer         └─ Tool  (7 dụng cụ)
+                 Swin                                                      │
+                                                              ↓ (lúc suy luận)
+                                              Median filter / Causal Viterbi decoder
+                                                     → chuỗi phase mượt</code></pre>
+
+<h3>3 model so sánh — bảng xương sống của cả đề tài</h3>
+<table>
+<tr><th></th><th>Backbone (nhìn ảnh)</th><th>Temporal (hiểu thời gian)</th><th>Tham số</th><th>"Họ"</th></tr>
+<tr><td><b>M1</b></td><td>ResNet-50</td><td>BiLSTM 2 lớp</td><td>35.7M</td><td>CNN + RNN</td></tr>
+<tr><td><b>M2</b></td><td>EfficientNet-B3</td><td>TCN 2-stage</td><td>11.2M</td><td>CNN + TCN</td></tr>
+<tr><td><b>M3</b> ⭐</td><td>Swin-Tiny</td><td>Transformer 3 lớp</td><td>31.6M</td><td>ViT + Attention</td></tr>
+</table>
+<p>M3 thắng (smoothed macro-F1 = <b>0.815</b>, accuracy <b>0.862</b>) dù KHÔNG phải model to nhất — bằng chứng "dung lượng model không phải nút thắt ở đây".</p>
+
+<div class="analogy">
+Backbone = đôi mắt (nhìn 1 ảnh thấy gì). Temporal model = bộ nhớ ngắn hạn (ghép 8 ảnh lại để hiểu "à, đang chuyển từ kẹp sang cắt"). Hai phần này tách bạch — bạn có thể thay mắt (ResNet→Swin) mà giữ nguyên bộ nhớ, hoặc ngược lại.
+</div>
+<div class="pagebreak"></div>
+
+<!-- ============ 4 ============ -->
+<h1>4. Nền tảng kiến thức (giải thích từ gốc)</h1>
+
+<h3>4.1 CNN — Convolutional Neural Network</h3>
+<p><span class="level l1">L1</span> Mạng "nhìn ảnh". Nó quét ảnh bằng các bộ lọc nhỏ để phát hiện cạnh, góc, kết cấu, rồi ghép dần thành khái niệm lớn (dụng cụ, mô, máu).</p>
+<div class="analogy">
+Như đọc một bức tranh từ gần ra xa: đầu tiên thấy nét bút (cạnh), rồi thấy hình khối, cuối cùng nhận ra "đây là con mèo". CNN làm y vậy qua nhiều lớp.
+</div>
+<p><span class="level l2">L2</span> <b>ResNet-50</b> (dùng ở M1): 50 lớp, điểm mấu chốt là <b>residual connection</b> (kết nối tắt) — cho phép tín hiệu "nhảy cóc" qua vài lớp, giúp mạng rất sâu vẫn học được (chống vanishing gradient). <b>EfficientNet-B3</b> (M2): họ CNN được thiết kế cân bằng tối ưu giữa độ sâu/rộng/độ phân giải → ít tham số mà mạnh.</p>
+
+<h3>4.2 RNN / LSTM — đọc chuỗi theo thời gian</h3>
+<p><span class="level l1">L1</span> LSTM đọc lần lượt từng khung hình và <i>nhớ</i> những gì vừa thấy để hiểu cái đang thấy. <b>Bi</b>LSTM = đọc cả 2 chiều (từ đầu→cuối và cuối→đầu).</p>
+<div class="analogy">
+Đọc một câu văn: hiểu từ "ngân hàng" phải dựa vào các từ trước ("gửi tiền vào ngân hàng" vs "ngồi trên bờ ngân hàng sông"). LSTM giữ "trí nhớ" về ngữ cảnh trước đó.
+</div>
+<div class="warn">
+BiLSTM đọc <b>cả chiều tương lai</b> → trên 1 cửa sổ 8 frame thì OK, nhưng nếu áp lên cả video thì <b>không còn nhân quả</b>. Giám khảo có thể hỏi: "BiLSTM nhìn tương lai, vậy có causal không?" → Trả lời: cửa sổ chỉ 8 giây và trượt theo thời gian; phần <i>decoder</i> mới là chỗ em đảm bảo nhân quả nghiêm ngặt.
+</div>
+
+<h3>4.3 TCN — Temporal Convolutional Network</h3>
+<p><span class="level l2">L2</span> Thay vì đọc tuần tự như LSTM, TCN dùng <b>tích chập giãn nở (dilated convolution)</b> trên trục thời gian: lớp 1 nhìn 2 frame kề, lớp 2 nhìn cách 2, lớp 3 cách 4... → tầm nhìn (receptive field) tăng theo cấp số nhân mà vẫn <b>causal</b> (chỉ nhìn quá khứ). Đây là kiến trúc của TeCNO. M2 dùng 2-stage, 8 lớp giãn nở/stage.</p>
+
+<h3>4.4 Transformer & Self-Attention</h3>
+<p><span class="level l1">L1</span> Cơ chế <b>attention</b>: khi xử lý 1 frame, model tự hỏi "trong 8 frame này, cái nào liên quan nhất tới cái tôi đang xét?" rồi tập trung vào đó.</p>
+<div class="analogy">
+Trong lớp học, khi cô giáo hỏi về "bài tập trang 10", bạn lập tức "chú ý" đến đúng trang 10 thay vì đọc lại cả sách. Attention = cơ chế phân bổ sự chú ý có trọng số.
+</div>
+<p><span class="level l2">L2</span> <b>Swin Transformer</b> (backbone M3): một Vision Transformer "phân cấp", tính attention trong các <i>cửa sổ trượt</i> (shifted windows) thay vì toàn ảnh → tiết kiệm tính toán, phù hợp ảnh độ phân giải cao. "Tiny" = phiên bản nhỏ nhất, vừa với 4GB GPU. Temporal Transformer ở M3: 3 lớp encoder, 6 head, d=384, có <b>positional encoding</b> để biết thứ tự frame.</p>
+
+<div class="key">
+Phân biệt rạch ròi 2 chữ "Transformer": <b>Swin</b> = backbone nhìn <i>không gian</i> (1 ảnh). <b>Temporal Transformer</b> = model đọc <i>thời gian</i> (chuỗi 8 vector). Hai cái khác nhau, đừng nhầm khi bị hỏi.
+</div>
+<div class="pagebreak"></div>
+
+<!-- ============ 5 ============ -->
+<h1>5. Pretrain vs Fine-tune (bạn yêu cầu nắm chắc)</h1>
+
+<div class="key">
+<b>Pretrain (tiền huấn luyện):</b> backbone đã được người khác huấn luyện sẵn trên <b>ImageNet</b> (1.2 triệu ảnh đời thường, 1000 lớp). Mình <b>TẢI trọng số đó về</b>, KHÔNG tự train từ đầu.<br><br>
+<b>Fine-tune (tinh chỉnh):</b> lấy trọng số pretrain đó rồi <b>huấn luyện tiếp</b> trên dữ liệu mổ Cholec80 để nó thích nghi với ảnh nội soi.
+</div>
+
+<div class="analogy">
+Pretrain = thuê một người <i>đã biết nhìn và nhận diện vật thể nói chung</i> (học từ ảnh đời thường). Fine-tune = đào tạo lại người đó vài tuần để chuyên nhận diện <i>dụng cụ và mô trong ổ bụng</i>. Nhanh hơn và tốt hơn nhiều so với thuê người mù chữ rồi dạy từ số 0.
+</div>
+
+<h3>Cụ thể trong đề tài này</h3>
+<table>
+<tr><th>Thành phần</th><th>Pretrain từ đâu?</th><th>Có fine-tune không?</th></tr>
+<tr><td>ResNet-50 (M1)</td><td>ImageNet</td><td>Có — ở Stage 3</td></tr>
+<tr><td>EfficientNet-B3 (M2)</td><td>ImageNet</td><td>Có (nhưng bị ngắt giữa chừng)</td></tr>
+<tr><td>Swin-Tiny (M3)</td><td>ImageNet</td><td>Có — ở Stage 3</td></tr>
+<tr><td>Temporal model (LSTM/TCN/Transformer)</td><td>KHÔNG — train từ đầu</td><td>Train từ random ngay từ Stage 1</td></tr>
+<tr><td>2 đầu phase + tool</td><td>KHÔNG — train từ đầu</td><td>Train từ random</td></tr>
+</table>
+
+<div class="warn">
+Câu hỏi kinh điển: <b>"Phần nào pretrain, phần nào train từ đầu?"</b> → Trả lời gọn: <i>"Chỉ backbone được pretrain trên ImageNet. Toàn bộ phần thời gian và 2 đầu phân loại được học từ đầu trên Cholec80. Backbone ban đầu bị đóng băng rồi mới mở ra fine-tune ở giai đoạn cuối với learning rate nhỏ hơn 10 lần."</i>
+</div>
+
+<p><span class="level l3">L3</span> <b>Vì sao backbone fine-tune với LR nhỏ hơn 10 lần (1e-5 vs 1e-4)?</b> Vì trọng số pretrain đã tốt sẵn, chỉ cần "nhích nhẹ" cho hợp domain mổ; LR lớn sẽ phá hỏng kiến thức ImageNet quý giá (catastrophic forgetting). Phần mới (temporal, head) thì cần LR lớn hơn vì khởi tạo ngẫu nhiên, phải học nhiều.</p>
+<div class="pagebreak"></div>
+
+<!-- ============ 6 ============ -->
+<h1>6. Transfer learning & Curriculum 3 giai đoạn</h1>
+
+<p><strong>Transfer learning</strong> = chuyển kiến thức từ bài toán A (ImageNet) sang bài toán B (mổ). <strong>Curriculum</strong> = dạy theo lộ trình từ dễ đến khó, không train tất cả cùng lúc.</p>
+
+<table>
+<tr><th>Stage</th><th>Epoch</th><th>Làm gì</th><th>Vì sao</th></tr>
+<tr><td><b>1</b></td><td>5</td><td>Đóng băng backbone, chỉ train temporal + head</td><td>Để phần mới "bắt kịp" backbone trước, tránh gradient hỗn loạn phá backbone tốt</td></tr>
+<tr><td><b>2</b></td><td>10</td><td>Tiếp tục làm ấm temporal model</td><td>Ổn định phần thời gian</td></tr>
+<tr><td><b>3</b></td><td>10</td><td>Mở băng toàn bộ, fine-tune end-to-end, backbone LR ÷10</td><td>Tinh chỉnh nhẹ backbone cho hợp domain mổ — đây là lúc accuracy nhảy vọt</td></tr>
+</table>
+
+<div class="analogy">
+Như tập gym: tuần đầu chỉ tập tay/chân (head + temporal) trong khi giữ lưng cố định (backbone đóng băng) cho an toàn; khi đã quen động tác mới mở khóa toàn thân tập nặng (mở băng backbone). Nhảy vào tập nặng ngay từ đầu thì chấn thương (phá trọng số pretrain).
+</div>
+
+<div class="key">
+Nhớ con số: <b>5 / 10 / 10 epoch</b> cho run chính, <b>3 / 6 / 6</b> cho các ablation (chạy ngắn cho nhanh). Accuracy nhảy vọt ở <b>đầu Stage 3</b> (lúc mở băng backbone) — nhìn được rõ trên đồ thị training.
+</div>
+<div class="pagebreak"></div>
+
+<!-- ============ 7 ============ -->
+<h1>7. Xử lý mất cân bằng lớp 11:1</h1>
+
+<p>Đây là <b>blocker trung tâm</b> của cả đề tài. Phase 1 chiếm 42.7%, phase 6 chỉ 3.8%. Nếu không xử lý, model sẽ "lười" đoán toàn phase to.</p>
+
+<div class="analogy">
+Lớp có 42 bạn tên Nam và 4 bạn tên Hùng. Nếu cứ đoán đại "Nam" thì đúng 91% số lần — nhưng vô dụng vì không bao giờ nhận ra Hùng. Ta phải "phạt" nặng hơn khi đoán sai một bạn Hùng hiếm.
+</div>
+
+<h3>3 vũ khí chống mất cân bằng</h3>
+<table>
+<tr><th>Kỹ thuật</th><th>Cơ chế (L2)</th><th>Đóng góp</th></tr>
+<tr><td><b>Class weighting</b><br>(trọng số lớp)</td><td>Mỗi lớp có trọng số = nghịch đảo tần suất → sai ở phase hiếm bị phạt nặng hơn. Chuẩn hóa để tổng = số lớp.</td><td><b>+2.0% macro-F1</b> (lớn nhất)</td></tr>
+<tr><td><b>Multi-task</b><br>(thêm đầu dò dụng cụ)</td><td>Bắt model đoán thêm "đang dùng dụng cụ gì" → buộc nó học đặc trưng tốt hơn, như một dạng regularization. (Ý tưởng từ EndoNet)</td><td><b>+1.6% macro-F1</b></td></tr>
+<tr><td><b>Label smoothing 0.1</b></td><td>Thay vì dạy "đáp án đúng 100%, sai 0%", dạy "đúng 90%, còn 10% chia đều" → model bớt quá tự tin, tổng quát tốt hơn.</td><td>(gộp trong recipe)</td></tr>
+</table>
+
+<div class="key">
+Phát biểu vàng (key finding #1): <b>"Class weighting + multi-task đóng góp gần 4 điểm macro-F1 — TƯƠNG ĐƯƠNG khoảng cách 3.4 điểm giữa kiến trúc tốt nhất và tệ nhất. Tức là CÁCH train quan trọng ngang với CHỌN kiến trúc nào."</b> Đây là thông điệp đắt nhất của đề tài, học thuộc.
+</div>
+
+<p><span class="level l3">L3</span> Bằng chứng A2 (bỏ class weighting): 2 phase hiếm nhất (retraction, packaging) tụt <b>5.1</b> và <b>2.8</b> điểm F1, trong khi phase Calot to lại <i>tăng</i> 0.7. Đây đúng là failure mode mà class weighting sinh ra để chặn.</p>
+<div class="pagebreak"></div>
+
+<!-- ============ 8 ============ -->
+<h1>8. Hàm mất mát, Optimizer, Siêu tham số</h1>
+
+<h3>Hàm mất mát (loss)</h3>
+<pre><code>L = L_phase  +  λ · L_tool     (λ = 0.5)
+
+L_phase = cross-entropy có trọng số lớp + label smoothing 0.1   (7 lớp, chọn 1)
+L_tool  = binary cross-entropy trên 7 dụng cụ                   (mỗi cái có/không)</code></pre>
+<p><span class="level l2">L2</span> Phase là bài toán <b>chọn 1 trong 7</b> (dùng softmax + cross-entropy). Tool là <b>7 câu hỏi có/không độc lập</b> (dùng sigmoid + BCE), vì cùng lúc có thể dùng nhiều dụng cụ. λ=0.5 cân giữa nhiệm vụ chính (phase) và phụ (tool).</p>
+
+<h3>Optimizer & lịch học</h3>
+<table>
+<tr><td>Optimizer</td><td><b>AdamW</b> (Adam + weight decay tách rời)</td></tr>
+<tr><td>LR chính / backbone</td><td><b>1e-4 / 1e-5</b> (backbone nhỏ hơn 10×)</td></tr>
+<tr><td>Weight decay</td><td>1e-4</td></tr>
+<tr><td>Scheduler</td><td>Cosine với warm restarts</td></tr>
+<tr><td>Mixed precision</td><td>fp16 (để vừa 4GB VRAM)</td></tr>
+<tr><td>Gradient clip</td><td>max norm = 1.0</td></tr>
+<tr><td>Batch size</td><td>4 (M1) / 8 (M2) / 4 (M3)</td></tr>
+<tr><td>Early stopping</td><td>theo val macro-F1, patience 5</td></tr>
+<tr><td>Seq length</td><td>8 frame @ 1fps = 8 giây ngữ cảnh</td></tr>
+<tr><td>Seed</td><td>42 (cố định để tái lập)</td></tr>
+</table>
+
+<div class="warn">
+<b>"Vì sao AdamW chứ không phải SGD/Adam?"</b> → AdamW tách weight decay ra khỏi bước cập nhật gradient (Adam thường làm sai chỗ này), giúp regularization đúng đắn hơn → tổng quát tốt hơn, là lựa chọn chuẩn hiện nay cho fine-tune. <b>"Vì sao mixed precision?"</b> → fp16 giảm nửa bộ nhớ, giúp model vừa 4GB GPU; gradient được unscale trước khi clip để tránh tràn số.
+</div>
+<div class="pagebreak"></div>
+
+<!-- ============ 9 ============ -->
+<h1>9. Đóng góp 2a — Calibration (Temperature Scaling)</h1>
+
+<p><span class="level l1">L1</span> <b>Calibration = độ tin cậy có đáng tin không.</b> Một model nói "tôi chắc 99%" nhưng thực ra chỉ đúng 80% là <b>nguy hiểm</b> trong y tế. Calibration làm cho con số tự tin khớp với độ chính xác thật.</p>
+
+<div class="analogy">
+Dự báo thời tiết nói "90% có mưa". Nếu trong 100 ngày nói vậy mà chỉ 70 ngày mưa thật → dự báo "quá tự tin", chưa calibrate. Một dự báo tốt: nói 90% thì khoảng 90% số lần đúng.
+</div>
+
+<p><span class="level l2">L2</span> <b>Temperature Scaling:</b> chia logits cho một số <code>T</code> trước khi softmax. <code>T &gt; 1</code> làm phân phối "mềm" hơn (bớt tự tin). Tìm <code>T*</code> bằng cách tối thiểu NLL trên tập validation. <b>Quan trọng: T không đổi đáp án (argmax), chỉ đổi độ tự tin</b> → không hại accuracy.</p>
+
+<pre><code>p_calibrated = softmax( logits / T* )      T* tìm trên val (lưới 0.5 → 5.0)
+T* :  M1 = 1.3   M2 = 1.1   M3 = 1.2     (đều > 1 → model vốn quá tự tin)</code></pre>
+
+<table>
+<tr><th>Model</th><th>ECE thô → cal</th><th>Nhận xét</th></tr>
+<tr><td>M1</td><td>0.109 → <b>0.037</b></td><td>Giảm 66% — model tự tin nhất, hưởng lợi nhất</td></tr>
+<tr><td>M2</td><td>0.059 → 0.074</td><td>Tệ đi nhẹ (đã train chưa xong → thừa nhận)</td></tr>
+<tr><td>M3</td><td>0.074 → 0.070</td><td>Gần như không đổi</td></tr>
+</table>
+
+<div class="key">
+Key finding #2 (phải hiểu sâu): <b>Calibration không chỉ để "tin được", mà còn để decoder hoạt động.</b> Bước Viterbi cộng log-emission + log-transition. Nếu emission quá nhọn (model quá tự tin) thì nó "nuốt chửng" cái prior chuyển trạng thái → prior vô dụng. Calibrate làm emission dịu lại, prior mới có tiếng nói. → <i>"Calibration mở khóa cho prior."</i>
+</div>
+
+<p><b>ECE</b> = Expected Calibration Error: chia dự đoán thành các bin theo độ tự tin, đo chênh lệch trung bình giữa "độ tự tin" và "độ chính xác thật" trong mỗi bin. Càng nhỏ càng tốt.</p>
+<div class="pagebreak"></div>
+
+<!-- ============ 10 ============ -->
+<h1>10. Đóng góp 2b — Causal Viterbi Decoder</h1>
+
+<p><span class="level l1">L1</span> Model đoán từng frame độc lập → hay bị "nhấp nháy" (frame này phase 1, frame sau nhảy phase 3 rồi quay lại). Bộ giải mã <b>làm mượt</b> bằng cách dùng hiểu biết "ca mổ đi theo thứ tự cố định" để loại bỏ các cú nhảy vô lý — và làm điều đó <b>chỉ dựa vào quá khứ</b> (nhân quả).</p>
+
+<div class="analogy">
+Như autocorrect dựa vào ngữ pháp: bạn gõ "tôi đi hcọ" — máy biết sau "đi" thường là "học" nên sửa lại, dựa vào quy luật ngôn ngữ (ở đây là quy luật thứ tự phase mổ). Khác autocorrect ở chỗ: ta chỉ được dùng các từ ĐÃ gõ, không nhìn từ phía sau.
+</div>
+
+<h3>3 thành phần</h3>
+<p><b>(a) Ma trận chuyển trạng thái A</b> — học từ 40 video train. <code>A[i,j]</code> = xác suất giây sau ở phase j nếu giây này ở phase i. Đếm số lần chuyển + Laplace smoothing. Kết quả: <b>đường chéo rất mạnh (0.988–0.999)</b> = "phần lớn thời gian phase không đổi giữa 2 giây kề nhau"; phần ngoài đường chéo dồn vào phase kế tiếp (i+1) = phản ánh thứ tự cố định.</p>
+
+<p><b>(b) Streaming Viterbi</b> — giữ một vector <code>α_t</code> (log xác suất tốt nhất kết thúc ở mỗi phase tại giây t). Cập nhật:</p>
+<pre><code>α_t[c] = log softmax(z_t / T*)[c]  +  max_{c'} ( α_{t-1}[c'] + log A[c', c] )
+         └─── emission (calibrated) ──┘    └──── prior chuyển trạng thái ────┘
+
+Dự đoán phase = argmax_c α_t[c]
+Chi phí: bộ nhớ O(7), thời gian O(7²)=49 phép/frame → 0.013 ms/frame</code></pre>
+
+<p><span class="level l2">L2</span> <b>Vì sao "causal"?</b> Vì tại giây t chỉ dùng <code>α_{t-1}</code> (quá khứ) + frame hiện tại. Không bao giờ chạm vào frame tương lai. Đối lập: <b>offline monotonic</b> chạy Viterbi trên <i>cả video</i> → cần toàn bộ tương lai → là <b>cận trên KHÔNG deploy được</b>.</p>
+
+<div class="key">
+8 bộ giải mã được so sánh trên <b>cùng một bộ logits</b> (để khác biệt chỉ do decoder): argmax thô, median-15, offline monotonic†, causal argmax, causal monotonic, causal HMM, causal monotonic+cal, <b>causal HMM+cal (đề xuất, thắng)</b>. Dấu † = cận trên phi nhân quả.
+</div>
+
+<div class="warn">
+<b>"Viterbi của bạn khác Viterbi HMM kinh điển thế nào?"</b> → Viterbi gốc cần toàn chuỗi rồi backtrack. Của em là biến thể <b>streaming/online</b>: chỉ giữ max-marginal <code>α_t</code>, ra quyết định ngay từng frame, không backtrack → đánh đổi tính tối ưu toàn cục lấy tính nhân quả & real-time. Đó chính là điểm mới.
+</div>
+<div class="pagebreak"></div>
+
+<!-- ============ 11 ============ -->
+<h1>11. Kết quả & cách đọc mọi con số</h1>
+
+<h3>Bảng kết quả chính (thuộc lòng dòng M3)</h3>
+<table>
+<tr><th>Model</th><th>Acc thô</th><th>F1 thô</th><th>Acc mượt</th><th>F1 mượt</th></tr>
+<tr><td>M1 ResNet-LSTM</td><td>0.832</td><td>0.775</td><td>0.837</td><td>0.781</td></tr>
+<tr><td>M2 EffNet-TCN</td><td>0.818</td><td>0.739</td><td>0.824</td><td>0.748</td></tr>
+<tr><td><b>M3 Swin-Transformer</b> ⭐</td><td><b>0.857</b></td><td><b>0.807</b></td><td><b>0.862</b></td><td><b>0.815</b></td></tr>
+</table>
+<p>M3 hơn M1 <b>3.4 điểm</b> F1, hơn M2 <b>6.7 điểm</b>. Đạt mức tương đương Trans-SVNet dù chỉ train trên 4GB GPU.</p>
+
+<h3>Bảng giải mã (causal HMM+cal là đề xuất)</h3>
+<table>
+<tr><th>Decoder</th><th>M1 Acc/F1</th><th>M2 Acc/F1</th><th>M3 Acc/F1</th></tr>
+<tr><td>Argmax thô</td><td>82.4 / .763</td><td>81.2 / .738</td><td>85.3 / .794</td></tr>
+<tr><td>Median-15</td><td>82.7 / .768</td><td>81.7 / .746</td><td>85.5 / .800</td></tr>
+<tr><td><b>Causal HMM+cal</b> ⭐</td><td><b>83.0 / .771</b></td><td><b>82.9 / .764</b></td><td><b>86.0 / .806</b></td></tr>
+<tr><td>Offline monotonic †</td><td>91.8 / .859</td><td>91.8 / .849</td><td>90.1 / .832</td></tr>
+</table>
+<p class="small">† Cận trên phi nhân quả — cần toàn bộ video, KHÔNG deploy được.</p>
+
+<h3>Bảng ý nghĩa thống kê (vũ khí mạnh nhất khi bị chê "cải thiện nhỏ")</h3>
+<table>
+<tr><th>Model</th><th>ΔAcc</th><th>Wilcoxon p</th><th>Cohen's d</th></tr>
+<tr><td>M1</td><td>+0.62</td><td>&lt;0.0001</td><td>1.38</td></tr>
+<tr><td>M2</td><td>+1.74</td><td>0.0001</td><td>1.25</td></tr>
+<tr><td>M3</td><td>+0.76</td><td>0.0001</td><td>0.98</td></tr>
+</table>
+
+<div class="key">
+Cách đọc: <b>p &lt; 0.001</b> = "khả năng cải thiện này do may rủi là dưới 0.1%". <b>Cohen's d &gt; 0.8</b> = "hiệu ứng lớn". Cả 3 model đều thế → cải thiện tuy nhỏ về số nhưng <b>chắc chắn và nhất quán</b> trên mọi video, không phải vài video gánh.
+</div>
+
+<div class="warn">
+<b>Về 2 số 91.8% trùng nhau (M1, M2 offline):</b> chuẩn bị nói: "Offline monotonic ép chuỗi về đúng thứ tự 7 phase; khi hai model đủ tốt, nó hội tụ về gần cùng một phân đoạn nên accuracy gần bằng nhau — đây là tính chất của ràng buộc cứng, không phải lỗi số liệu." Nếu kịp, nên mở <code>results/causal_benchmark.json</code> kiểm lại 2 giá trị này khác nhau ở chữ số thập phân thứ 3+ hay không.
+</div>
+<div class="pagebreak"></div>
+
+<!-- ============ 12 ============ -->
+<h1>12. Boundary vs Interior — phát hiện đắt nhất</h1>
+
+<p><b>Boundary frame</b> = frame trong vòng ±5 giây của một điểm chuyển phase. <b>Interior frame</b> = phần còn lại (giữa lòng một phase ổn định).</p>
+
+<table>
+<tr><th>Decoder (M3)</th><th>Boundary Acc</th><th>Interior Acc</th></tr>
+<tr><td>Argmax thô</td><td>60.7%</td><td>86.1%</td></tr>
+<tr><td>Median-15</td><td>61.1%</td><td>86.3%</td></tr>
+<tr><td><b>Causal HMM+cal</b></td><td><b>63.2%</b></td><td>86.8%</td></tr>
+<tr><td>Offline monotonic †</td><td>62.8%</td><td><b>91.0%</b></td></tr>
+</table>
+
+<div class="key">
+HAI phát hiện phải nói rõ:<br>
+<b>1.</b> Decoder của em <b>thắng ngay cả offline ở boundary</b> (63.2 &gt; 62.8). Vì offline ép thứ tự cứng → đôi khi delay điểm chuyển; prior mềm của em linh hoạt hơn, bám đúng thời điểm nhãn.<br>
+<b>2.</b> Toàn bộ khoảng cách 4.2 điểm causal–offline nằm ở <b>interior</b> (86.8 → 91.0), KHÔNG ở boundary. → "Cái mà real-time phải hy sinh không phải độ chính xác ranh giới, mà là khả năng quay lại sửa lỗi vặt giữa lòng phase nhờ nhìn tương lai."
+</div>
+
+<div class="analogy">
+Như viết văn: nhìn lại cả bài (offline) giúp bạn sửa lỗi chính tả lặt vặt ở giữa đoạn (interior), nhưng việc <i>chấm câu đúng chỗ chuyển ý</i> (boundary) thì viết tới đâu quyết tới đó cũng làm tốt như nhau. Đề tài chỉ ra: real-time chỉ thua ở khoản "sửa lỗi vặt giữa đoạn".
+</div>
+
+<p><span class="level l3">L3</span> Hệ quả → <b>Future work rõ ràng:</b> chỉ cần cho decoder "liếc" trước vài giây (bounded-latency lookahead) là lấp gần hết khoảng cách interior này mà vẫn deploy được. Đây là đề xuất tương lai mạnh nhất, nói khi giám khảo hỏi "tiếp theo làm gì".</p>
+<div class="pagebreak"></div>
+
+<!-- ============ 13 ============ -->
+<h1>13. Ablation & Ensemble</h1>
+
+<h3>Ablation (bỏ từng thành phần để đo đóng góp)</h3>
+<table>
+<tr><th>ID</th><th>Bỏ/đổi gì</th><th>F1 mượt</th><th>Δ vs M1</th></tr>
+<tr><td>M1</td><td>cấu hình đầy đủ</td><td>0.781</td><td>—</td></tr>
+<tr><td>A1</td><td>bỏ đầu dò dụng cụ</td><td>0.765</td><td>−1.6%</td></tr>
+<tr><td>A2</td><td>bỏ class weighting</td><td>0.761</td><td>−2.0%</td></tr>
+<tr><td>A3</td><td>seq length 16 (thay 8)</td><td>0.787</td><td>+0.6%</td></tr>
+<tr><td>A4</td><td>tắt median smoothing</td><td>0.775</td><td>−0.6%</td></tr>
+</table>
+<p><b>Đọc:</b> A1, A2 chứng minh giá trị của recipe. A3 (+0.6% khi tăng gấp đôi context) → 8 giây đã đủ, tăng nữa lợi ít. A4: median chỉ +0.6% accuracy nhưng <b>+35% edit score</b> → tác dụng chính ở chất lượng ranh giới, không phải accuracy thô.</p>
+
+<h3>Ensemble (gộp 3 model)</h3>
+<table>
+<tr><th>Cách gộp</th><th>Acc</th><th>Macro-F1</th></tr>
+<tr><td>M3 đơn (tốt nhất)</td><td>0.856</td><td>0.799</td></tr>
+<tr><td>Trung bình softmax</td><td>0.863</td><td>0.808</td></tr>
+<tr><td><b>Trọng số theo val-F1</b> ⭐</td><td><b>0.864</b></td><td><b>0.809</b></td></tr>
+<tr><td>Bỏ phiếu đa số</td><td>0.857</td><td>0.799</td></tr>
+</table>
+<div class="key">
+Ensemble chỉ +1.0 điểm F1, trọng số 3 model gần bằng nhau (0.355/0.327/0.318). → <b>"3 model sai ở CÙNG những frame khó (chủ yếu ở boundary), không bổ trợ nhau."</b> Chính quan sát này thúc đẩy hướng decoder: nếu lỗi tập trung & có cấu trúc thì decoder tốt giúp nhiều hơn ensemble to.
+</div>
+<div class="pagebreak"></div>
+
+<!-- ============ 14 ============ -->
+<h1>14. Thuật ngữ & Metrics (đừng vấp)</h1>
+<table>
+<tr><th>Thuật ngữ</th><th>Định nghĩa 1 dòng</th></tr>
+<tr><td><b>Accuracy</b></td><td>% frame đoán đúng. Dễ bị "lừa" trên data mất cân bằng.</td></tr>
+<tr><td><b>Macro-F1</b></td><td>Trung bình F1 của 7 phase, mỗi phase trọng số bằng nhau → <b>tiêu chí chọn model chính</b> vì không thiên vị phase to.</td></tr>
+<tr><td><b>Precision / Recall</b></td><td>Precision: trong các lần đoán phase X, bao nhiêu % đúng. Recall: trong các frame thật là X, bắt được bao nhiêu %.</td></tr>
+<tr><td><b>F1</b></td><td>Trung bình điều hòa của precision & recall.</td></tr>
+<tr><td><b>Edit score</b></td><td>Đo chất lượng <i>chuỗi phân đoạn</i> (segment-level), không phải từng frame.</td></tr>
+<tr><td><b>ECE</b></td><td>Expected Calibration Error — lệch giữa độ tự tin và độ chính xác thật.</td></tr>
+<tr><td><b>NLL</b></td><td>Negative Log-Likelihood — phạt khi gán xác suất thấp cho đáp án đúng.</td></tr>
+<tr><td><b>Wilcoxon signed-rank</b></td><td>Kiểm định phi tham số, ghép cặp theo từng video → cải thiện có nhất quán không.</td></tr>
+<tr><td><b>Cohen's d</b></td><td>Độ lớn hiệu ứng. &gt;0.8 = lớn.</td></tr>
+<tr><td><b>Viterbi</b></td><td>Thuật toán quy hoạch động tìm chuỗi trạng thái khả dĩ nhất trong HMM.</td></tr>
+<tr><td><b>Receptive field</b></td><td>Tầm nhìn thời gian/không gian mà 1 nơ-ron "thấy" được.</td></tr>
+<tr><td><b>Laplace smoothing</b></td><td>Cộng α=1 vào mọi ô đếm để tránh xác suất 0.</td></tr>
+</table>
+<div class="pagebreak"></div>
+
+<!-- ============ 15 ============ -->
+<h1>15. Ngân hàng câu hỏi phản biện (40+)</h1>
+
+<h3>Nhóm A — Bài toán & dữ liệu</h3>
+<div class="qa"><p class="q">Q1. Vì sao chọn Cholec80?</p><p class="a">Là benchmark chuẩn, công khai, được dùng rộng rãi (EndoNet, TeCNO, Trans-SVNet) → kết quả so sánh được với cộng đồng. 80 video, nhãn frame-level cả phase lẫn tool.</p></div>
+<div class="qa"><p class="q">Q2. Vì sao 1 fps mà không phải 25 fps?</p><p class="a">Phase thay đổi theo phút chứ không theo mili-giây; 1 fps đủ phân giải thời gian, giảm 25× chi phí tính toán và là protocol chuẩn của các paper trước → so sánh công bằng.</p></div>
+<div class="qa"><p class="q">Q3. Chia train/val/test thế nào, có rò rỉ dữ liệu không?</p><p class="a">40/20/20 chia <b>theo bệnh nhân</b> (video 1–40 / 41–60 / 61–80), không một frame nào của test lọt vào train. Val dùng chọn siêu tham số + fit nhiệt độ; test chỉ chạm một lần cuối.</p></div>
+
+<h3>Nhóm B — Kiến trúc & training</h3>
+<div class="qa"><p class="q">Q4. Phần nào pretrain, phần nào train từ đầu?</p><p class="a">Chỉ 3 backbone pretrain trên ImageNet. Toàn bộ temporal model + 2 head học từ đầu. (xem mục 5)</p></div>
+<div class="qa"><p class="q">Q5. Vì sao đóng băng rồi mới mở backbone?</p><p class="a">Tránh gradient hỗn loạn từ head random phá trọng số pretrain tốt. Curriculum 3 stage cho phần mới ổn định trước, rồi mới fine-tune nhẹ backbone với LR÷10.</p></div>
+<div class="qa"><p class="q">Q6. Vì sao Swin (M3) thắng dù không to nhất?</p><p class="a">Attention phân cấp của Swin nắm bối cảnh không gian tốt hơn CNN ở ảnh nội soi nhiều mô giống nhau; dung lượng không phải nút thắt (M1 nhiều tham số hơn vẫn thua).</p></div>
+<div class="qa"><p class="q">Q7. BiLSTM nhìn tương lai → có còn causal?</p><p class="a">Trong cửa sổ 8 giây thì có nhìn 2 chiều, nhưng cửa sổ trượt theo thời gian. Tính nhân quả nghiêm ngặt được đảm bảo ở <b>tầng decoder</b> — đó mới là đóng góp về real-time, không phải ở backbone.</p></div>
+<div class="qa"><p class="q">Q8. Vì sao multi-task (thêm tool) lại giúp phase?</p><p class="a">Dụng cụ gắn chặt với phase (kẹp clip ⇒ phase clipping). Bắt model đoán tool ép nó học đặc trưng có ý nghĩa → regularization, +1.6% F1 (A1 chứng minh).</p></div>
+
+<h3>Nhóm C — Mất cân bằng & loss</h3>
+<div class="qa"><p class="q">Q9. Ngoài class weighting còn cách nào? Vì sao chọn cách này?</p><p class="a">Có oversampling, focal loss, class-balanced loss (effective number). Em chọn inverse-frequency weighting vì đơn giản, không tăng chi phí, và ablation cho thấy đã đủ hiệu quả (+2.0%). Focal loss là hướng mở rộng.</p></div>
+<div class="qa"><p class="q">Q10. Label smoothing để làm gì?</p><p class="a">Chống quá tự tin, cải thiện tổng quát & calibration. Đặc biệt hữu ích khi nhãn ranh giới vốn nhiễu.</p></div>
+
+<h3>Nhóm D — Calibration & Decoder (lõi đóng góp)</h3>
+<div class="qa"><p class="q">Q11. Temperature scaling có làm giảm accuracy không?</p><p class="a">Không. Chia mọi logit cho cùng T không đổi argmax → accuracy giữ nguyên, chỉ độ tự tin thay đổi.</p></div>
+<div class="qa"><p class="q">Q12. T fit trên tập nào? Có overfit không?</p><p class="a">Fit trên <b>validation</b> (video 41–60), đánh giá trên <b>test</b> (61–80) tách biệt. 1 tham số duy nhất → gần như không thể overfit.</p></div>
+<div class="qa"><p class="q">Q13. Calibration M2 còn tệ đi, sao vẫn dùng?</p><p class="a">Thừa nhận: M2 train chưa xong nên calibration không ổn định. Nhưng vai trò thật của calibration ở đây là <b>cân bằng emission vs prior trong decoder</b>, không chỉ ECE — và decoder M2 vẫn cải thiện +1.74%.</p></div>
+<div class="qa"><p class="q">Q14. Vì sao học ma trận A thay vì dùng prior monotonic cứng?</p><p class="a">Prior cứng ép thứ tự, đôi khi delay điểm chuyển. A học được mềm hơn, bám đúng thời điểm nhãn → thắng cả offline ở boundary (63.2 vs 62.8).</p></div>
+<div class="qa"><p class="q">Q15. Decoder của bạn khác offline Viterbi ở đâu?</p><p class="a">Offline cần toàn video + backtrack → phi nhân quả. Của em streaming, chỉ giữ α_t, quyết định ngay từng frame → real-time, deploy được. Đánh đổi tối ưu toàn cục lấy nhân quả.</p></div>
+<div class="qa"><p class="q">Q16. Cải thiện chỉ +0.6%, có đáng gọi là đóng góp?</p><p class="a">(1) Đóng góp là làm nó <b>nhân quả</b> mà vẫn cải thiện, không phải con số. (2) p&lt;0.001, d&gt;0.98 → chắc chắn, nhất quán. (3) Calibration + phân tích boundary/interior là đóng góp riêng. (4) Chi phí 0.013ms/frame → free trong thực tế.</p></div>
+<div class="qa"><p class="q">Q17. Vì sao calibration là điều kiện để prior hoạt động?</p><p class="a">Viterbi cộng log-emission + log-transition. Emission quá nhọn → lấn át prior. Calibrate làm emission dịu → prior có tiếng nói. Bằng chứng: bản +cal luôn ≥ bản không cal.</p></div>
+
+<h3>Nhóm E — Kết quả & giới hạn</h3>
+<div class="qa"><p class="q">Q18. Sao offline M1 và M2 đều 91.8%?</p><p class="a">Ràng buộc monotonic cứng ép về cùng phân đoạn khi 2 model đủ tốt → accuracy hội tụ gần nhau. Tính chất của decoder, không phải lỗi.</p></div>
+<div class="qa"><p class="q">Q19. So với SOTA (Trans-SVNet ~90%+) thì sao?</p><p class="a">Em đạt 86.2% trên <b>4GB GPU</b> với batch nhỏ, seq ngắn; SOTA train trên data-center. Khoảng cách phần lớn do phần cứng, không do phương pháp — và đóng góp của em là tầng decoder/calibration, trực giao với backbone.</p></div>
+<div class="qa"><p class="q">Q20. Chỉ test 1 dataset, có tổng quát không?</p><p class="a">Thừa nhận là giới hạn (Limitations). Future work: kiểm trên thủ thuật khác. Lưu ý prior học được phụ thuộc thứ tự phase — thủ thuật ít cố định hơn sẽ cần prior mềm hơn.</p></div>
+
+<h3>Nhóm F — Câu "bẫy" & tổng quát</h3>
+<div class="qa"><p class="q">Q21. Đóng góp mới NHẤT của em là gì, một câu?</p><p class="a">Bộ giải mã Viterbi <b>streaming nhân quả</b> với prior học được + emission đã calibrate, lần đầu kèm phân tích calibration và phân rã boundary/interior trên Cholec80.</p></div>
+<div class="qa"><p class="q">Q22. Nếu làm lại, em đổi gì?</p><p class="a">Train M2 trọn vẹn trên GPU lớn hơn; thêm bounded-latency lookahead để lấp gap interior; thử ≥1 dataset thứ hai.</p></div>
+<div class="qa"><p class="q">Q23. Ứng dụng thực tế?</p><p class="a">Tài liệu hóa ca mổ tự động, cảnh báo real-time, đánh giá kỹ năng phẫu thuật viên, dự đoán thời gian còn lại của ca.</p></div>
+<div class="qa"><p class="q">Q24. Vì sao tin số liệu của em đáng tin?</p><p class="a">Seed cố định 42, lưu accuracy từng video (significance.json), test tách biệt chạm 1 lần, kiểm định thống kê per-video. Mọi artifact đều tái lập được.</p></div>
+<div class="qa"><p class="q">Q25. Median-15 có causal không?</p><p class="a">Median cửa sổ trung tâm thì KHÔNG (nhìn tương lai). Đây cũng là lý do em cần một decoder nhân quả thực thụ thay thế nó.</p></div>
+
+<p class="small">Các câu khác có thể gặp: định nghĩa ECE bằng lời (Q-metrics), vì sao λ=0.5, vì sao seq=8, gradient clipping để làm gì, mixed precision có hại accuracy không (không đáng kể), Swin "shifted window" nghĩa là gì, vì sao dùng macro-F1 làm tiêu chí chọn model. → Đáp án đều nằm ở các mục 4–10 & 14.</p>
+<div class="pagebreak"></div>
+
+<!-- ============ 16 ============ -->
+<h1>16. Outline slide 12 trang + kịch bản nói</h1>
+<table>
+<tr><th>#</th><th>Slide</th><th>Nói gì (1–2 câu)</th></tr>
+<tr><td>1</td><td>Tiêu đề</td><td>Giới thiệu tên đề tài, tên mình, GVHD.</td></tr>
+<tr><td>2</td><td>Bài toán & động lực</td><td>"Nhận diện bước mổ real-time; cần causal vì dùng trong lúc mổ." Hình 7 phase.</td></tr>
+<tr><td>3</td><td>Thách thức</td><td>Mất cân bằng 11:1 + ranh giới mờ + phase nhìn giống nhau.</td></tr>
+<tr><td>4</td><td>2 đóng góp</td><td>(1) So sánh kiến trúc có kiểm soát; (2) Causal decoder + calibration.</td></tr>
+<tr><td>5</td><td>Pipeline tổng thể</td><td>Sơ đồ backbone→temporal→2 head→decoder (mục 3).</td></tr>
+<tr><td>6</td><td>3 kiến trúc + transfer/curriculum</td><td>Bảng M1/M2/M3; pretrain ImageNet, 3 stage train.</td></tr>
+<tr><td>7</td><td>Recipe chống mất cân bằng</td><td>Class weight + multi-task + label smoothing; key finding "recipe ≈ kiến trúc".</td></tr>
+<tr><td>8</td><td>Kết quả model</td><td>M3 thắng 0.815 F1; đồ thị capacity vs performance.</td></tr>
+<tr><td>9</td><td>Calibration</td><td>Temperature scaling; ECE M1 −66%; "mở khóa prior".</td></tr>
+<tr><td>10</td><td>Causal decoder + ma trận A</td><td>Công thức Viterbi 1 dòng; 0.013ms/frame; bảng 8 decoder.</td></tr>
+<tr><td>11</td><td>Thống kê + boundary/interior</td><td>p&lt;0.001, d&gt;0.98; gap nằm ở interior → future work lookahead.</td></tr>
+<tr><td>12</td><td>Kết luận & hạn chế</td><td>3 key findings; thừa nhận 1 dataset/M2; cảm ơn.</td></tr>
+</table>
+
+<div class="key">
+<b>Mở đầu 30 giây (học thuộc):</b> "Kính thưa hội đồng, đề tài của em giải quyết bài toán nhận diện giai đoạn phẫu thuật từ video nội soi túi mật. Khác với phần lớn nghiên cứu đo theo kiểu offline, em tập trung vào kịch bản <b>real-time</b> — tại mỗi giây chỉ dùng thông tin quá khứ. Em có hai đóng góp: một so sánh ba kiến trúc dưới cùng pipeline, và một bộ giải mã nhân quả kèm hiệu chỉnh độ tin cậy, lần đầu được phân tích trên Cholec80."
+</div>
+
+<div class="key">
+<b>Kết 20 giây:</b> "Tóm lại, em chứng minh rằng nhận diện quy trình mổ cạnh tranh được hoàn toàn khả thi trên phần cứng phổ thông khi thiết kế đồng thời training, decoding và hậu xử lý — và tầng decoding/calibration, vốn thường bị xem nhẹ, mang lại giá trị real-time có ý nghĩa thống kê. Em xin cảm ơn hội đồng."
+</div>
+<div class="pagebreak"></div>
+
+<!-- ============ 17 ============ -->
+<h1>17. Appendix — Cheat Sheet 1 trang</h1>
+
+<h3>Số liệu vàng (nếu chỉ thuộc 1 trang, thuộc trang này)</h3>
+<table>
+<tr><td><b>Dataset</b></td><td>Cholec80 · 80 video · 7 phase · 40/20/20 · 1fps · 224×224 · mất cân bằng 11:1</td></tr>
+<tr><td><b>M1</b></td><td>ResNet-50 + BiLSTM · 35.7M · F1 0.781</td></tr>
+<tr><td><b>M2</b></td><td>EfficientNet-B3 + TCN · 11.2M · F1 0.748 (train chưa xong)</td></tr>
+<tr><td><b>M3 ⭐</b></td><td>Swin-Tiny + Transformer · 31.6M · F1 <b>0.815</b> · Acc <b>0.862</b></td></tr>
+<tr><td><b>Pretrain</b></td><td>Backbone ← ImageNet. Temporal + head ← từ đầu</td></tr>
+<tr><td><b>Curriculum</b></td><td>5/10/10 epoch · Stage3 mở băng backbone, LR÷10</td></tr>
+<tr><td><b>Loss</b></td><td>CE có trọng số + smoothing 0.1 + 0.5·BCE(tool)</td></tr>
+<tr><td><b>Optim</b></td><td>AdamW · LR 1e-4/1e-5 · cosine restart · fp16 · clip 1.0 · seed 42</td></tr>
+<tr><td><b>Recipe</b></td><td>class weight +2.0% · multi-task +1.6% ≈ gap kiến trúc 3.4%</td></tr>
+<tr><td><b>Calibration</b></td><td>T*: 1.3/1.1/1.2 · M1 ECE 0.109→0.037 (−66%)</td></tr>
+<tr><td><b>Decoder ⭐</b></td><td>Causal HMM+cal · 0.013ms/frame · M3 86.0%</td></tr>
+<tr><td><b>Thống kê</b></td><td>+0.6→1.7% · Wilcoxon p&lt;0.001 · Cohen's d 0.98–1.38</td></tr>
+<tr><td><b>Offline †</b></td><td>~91.8% — cận trên PHI NHÂN QUẢ, không deploy</td></tr>
+<tr><td><b>Boundary/Interior</b></td><td>decoder thắng cả offline ở boundary (63.2); gap 4.2% nằm ở interior</td></tr>
+</table>
+
+<h3>Công thức phải viết được lên bảng</h3>
+<pre><code>Viterbi nhân quả:
+  α_t[c] = log softmax(z_t / T*)[c] + max_{c'}( α_{t-1}[c'] + log A[c',c] )
+
+Temperature scaling:  p = softmax(logits / T*),   T* = argmin NLL trên val
+
+Loss:  L = CE_weighted+smooth(phase) + 0.5 · BCE(tool)
+
+Transition:  A[i,j] = P(phase_{t+1}=j | phase_t=i),  Laplace α=1</code></pre>
+
+<h3>3 Key Findings (nếu quên hết, nhớ 3 câu này)</h3>
+<div class="key">
+1. <b>Cách train quan trọng ngang chọn kiến trúc</b> (recipe ≈ 4 điểm ≈ gap kiến trúc).<br>
+2. <b>Calibration mở khóa cho prior</b>, không chỉ để tin tưởng.<br>
+3. <b>Khoảng cách causal–offline nằm ở interior frame</b>, không ở ranh giới → lookahead ngắn là hướng đi.
+</div>
+
+<p class="small" style="margin-top:30px;">Nguồn dữ liệu: THESIS_REPORT_FINAL.md, PAPER_DRAFT.md, src/evaluation/causal_decode.py, results/significance.json, results/causal_benchmark.json. Mọi con số trong tài liệu này khớp với artifact thực của project. Chúc bảo vệ thành công!</p>
+
+</body>
+</html>

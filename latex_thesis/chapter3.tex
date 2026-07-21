@@ -1,13 +1,26 @@
 % ======================= CHAPTER 3: METHODOLOGY ==========================
 \chapter{Methodology}
 
-This chapter describes the dataset, the three architectures, the shared training pipeline, the evaluation metrics, and the proposed decoder. Hyperparameters are stated explicitly so that the experiments can be reproduced.
+This chapter describes the methodology in the order in which the data flow through the system: the Cholec80 dataset and how it is prepared, the three architectures under comparison, the shared training pipeline, the evaluation metrics, and finally the causal decoder and calibration procedure applied at inference time. All hyperparameters are stated explicitly so that the experiments can be reproduced. Figure~\ref{fig:method_overview} gives a high-level overview of the two parts of the work---the training-time comparison of the three architectures and the inference-time decoding and calibration stage---before the components are described in detail.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\textwidth]{figures/method_overview.png}
+\caption{Overview of the methodology. Panel~A: the three architectures share an identical eight-frame input, training recipe, and output format, so test differences reflect the architecture. Panel~B: at inference the per-frame logits are temperature-calibrated and decoded by a streaming Viterbi update over a learned transition table, using only past and present frames.}
+\label{fig:method_overview}
+\end{figure}
 
 \section{Dataset: Cholec80}
 
-All experiments use the public Cholec80 dataset~\cite{twinanda2017endonet}: eighty laparoscopic cholecystectomy videos with a phase label and tool-presence labels on every frame. Following the usual protocol~\cite{twinanda2017endonet,jin2018svrcnet,czempiel2020tecno,gao2021transsvnet}, the videos are split by patient into 40 for training (IDs 1--40), 20 for validation (IDs 41--60), and 20 for testing (IDs 61--80). Frames are taken at one per second with OpenCV; the phase labels, originally at 25~fps, are sub-sampled to match. Each frame is resized to $224 \times 224$ pixels and normalised with the ImageNet mean and standard deviation.
+All experiments use the public Cholec80 dataset~\cite{twinanda2017endonet}, which contains eighty laparoscopic cholecystectomy videos recorded at 25~frames per second, with a surgical-phase label and seven binary tool-presence labels on every frame. Following the split adopted by the standard reference systems~\cite{twinanda2017endonet,jin2018svrcnet,czempiel2020tecno,gao2021transsvnet}, the eighty videos are partitioned by patient into 40 for training (video IDs 1--40), 20 for validation (IDs 41--60), and 20 for testing (IDs 61--80). Splitting by patient guarantees that no frame from a test operation is seen during training or model selection, so the reported test numbers measure generalisation to unseen operations.
 
-During training, the same light augmentations---random horizontal flip, rotation up to $10^\circ$, a random crop with a 10\% margin, and colour jitter---are applied to all frames in a sequence so the sequence stays consistent. Each input sample is eight consecutive frames at one frame per second, giving eight seconds of context.
+\subsection{Data Preparation}
+Each video is decoded with OpenCV and sub-sampled from 25~fps to 1~fps by keeping every twenty-fifth frame; this is the temporal resolution used by prior work and is sufficient because surgical phases persist for tens of seconds to minutes. The phase annotations, provided at the native 25~fps, are sub-sampled with the same stride so that each retained frame keeps its correct label. Every frame is resized to $224\times224$ pixels---the input resolution expected by the ImageNet-pretrained backbones---and normalised with the ImageNet channel-wise mean and standard deviation.
+
+\subsection{Temporal Windowing and Augmentation}
+The temporal models operate on short windows rather than whole videos. Each training sample is a window of eight consecutive frames at 1~fps, providing eight seconds of context around the frame being classified; the model emits a phase and tool prediction for each of the eight positions. This window length is the largest that fits the memory budget of the target GPU alongside the backbone, and the ablation in Section~4.2 shows that doubling it yields only a marginal gain.
+
+To improve robustness without corrupting temporal continuity, each window is augmented as a unit: a single set of augmentation parameters is sampled per window and applied identically to all eight frames. The augmentations are a random horizontal flip, a rotation of up to $10^\circ$, a random crop with a 10\% margin, and colour jitter in brightness, contrast, and saturation. Applying the same transform across the window prevents the augmentation itself from introducing spurious frame-to-frame changes that a temporal model might mistake for motion or a phase change. Validation and test frames receive no augmentation, only the deterministic resize and normalisation.
 
 \begin{table}[H]
 \centering
@@ -39,28 +52,21 @@ The most common phase (Calot triangle dissection) outnumbers the rarest (Gallbla
 
 \section{Model Architectures}
 
-Three architectures are compared, called M1, M2, and M3. All three have the same overall shape, shown in Figure~\ref{fig:transfer_learning}: a backbone turns each of the eight frames into a feature vector, a temporal model reads the sequence of eight vectors, and two small output layers predict, for each frame, the phase and which tools are present. All backbones start from ImageNet-pretrained weights~\cite{deng2009imagenet} loaded through the \texttt{timm} library~\cite{wightman2019timm}.
+Three architectures are compared, referred to as M1, M2, and M3. They deliberately share a single macro-structure and differ only in the two interchangeable components---the spatial backbone and the temporal model. The shared structure has three stages. First, a spatial \emph{backbone} encodes each of the eight frames independently into a feature vector. Second, a \emph{temporal model} reads the ordered sequence of eight feature vectors and produces a context-aware representation at each of the eight positions. Third, two lightweight \emph{prediction heads} map each position's representation to a phase prediction and to a set of tool predictions. All three backbones are initialised from ImageNet-pretrained weights~\cite{deng2009imagenet}, which is essential given the modest size of the training set: the pretrained features supply general visual primitives that fine-tuning then specialises to the surgical domain.
 
-\begin{figure}[H]
-\centering
-\includegraphics[width=\textwidth]{figures/transfer_learning.png}
-\caption{Transfer learning and fine-tuning. The backbone starts from ImageNet weights and is fine-tuned in three stages; an eight-frame temporal model adds context; two output layers predict the phase and the tools.}
-\label{fig:transfer_learning}
-\end{figure}
+\subsection{Prediction Heads and Regularisation}
+The two prediction heads are shared across all three architectures so that they do not confound the comparison. Each head is a small multilayer perceptron with two hidden layers ($256$ then $128$ units, ReLU, dropout $0.3$). The \emph{phase head} outputs seven logits, turned into a distribution by a softmax. The \emph{tool head} outputs seven independent logits, each with a sigmoid, because several instruments can be present at once---a multi-label rather than a single-label problem.
 
 \subsection{M1 --- ResNet-50 + Bidirectional LSTM}
-
-The backbone is a ResNet-50~\cite{he2016deep} with ImageNet weights, giving 2048-dimensional features. The temporal model is a two-layer bidirectional LSTM with hidden size 512. Trainable parameters: 35.7~M. This follows SV-RCNet~\cite{jin2018svrcnet}.
+The backbone is a ResNet-50~\cite{he2016deep} (2048-dimensional features per frame). The temporal model is a two-layer bidirectional LSTM with hidden size 512, preceded by a linear projection with layer normalisation. It uses both earlier and later frames \emph{within the eight-frame window}, which is admissible because the strict causal constraint is imposed later, at the decoding stage. This follows SV-RCNet~\cite{jin2018svrcnet}. Trainable parameters: $35.7$~M.
 
 \subsection{M2 --- EfficientNet-B3 + Temporal Convolutional Network}
-
-The backbone is EfficientNet-B3~\cite{tan2019efficientnet} (1536-dimensional output). The temporal model is a two-stage temporal convolutional network~\cite{czempiel2020tecno} with eight dilated layers per stage and 64 filters, a smaller version of TeCNO that fits the memory budget. Trainable parameters: 11.2~M.
+The backbone is EfficientNet-B3~\cite{tan2019efficientnet} (1536-dimensional features). The temporal model is a multi-stage TCN in the style of TeCNO~\cite{czempiel2020tecno}: an initial stage of dilated residual one-dimensional convolutions maps the features to per-frame scores, and a refinement stage sharpens the segmentation. Each stage stacks eight dilated layers (dilation doubling $1\to128$, 64 filters), so the receptive field spans the window. Trainable parameters: $11.2$~M.
 
 \subsection{M3 --- Swin-Tiny + Transformer}
+The backbone is the Swin Transformer-Tiny~\cite{liu2021swin} (768-dimensional features). The temporal model is a three-layer Transformer encoder~\cite{vaswani2017attention} with model dimension 384, six heads, and feed-forward dimension 768. Features are projected to the model dimension, combined with sinusoidal positional encodings so attention can use frame order, and processed with GELU activations. Trainable parameters: $31.6$~M.
 
-The backbone is Swin Transformer-Tiny~\cite{liu2021swin} (768-dimensional output). The temporal model is a three-layer Transformer encoder~\cite{vaswani2017attention} with six heads, model size 384, and feed-forward size 768---kept small on purpose to fit the 4~GB budget. Trainable parameters: 31.6~M.
-
-In all three models, dropout of 0.3 is applied between the temporal model and the output layers. The phase output is one linear layer giving seven scores; the tool output gives seven independent sigmoid values.
+Table~\ref{tab:architectures} summarises the three architectures; they span recurrence, dilated convolution, and global attention while sharing everything else.
 
 \begin{table}[H]
 \centering
@@ -79,85 +85,93 @@ M3 & Swin-Tiny      & Transformer encoder & 31.6 & ViT + Attention \\
 
 \section{Training Pipeline}
 
-The training pipeline is designed around the 11:1 imbalance. It tackles the problem in four ways---class weighting, label smoothing, the extra tool task, and a staged schedule---and the ablation study (Section~\ref{sec:ablation}) measures how much each helps. Figure~\ref{fig:training_pipeline} gives an overview.
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=\textwidth]{figures/training_pipeline.png}
-\caption{Overview of the training pipeline. An eight-frame sequence is augmented, passed through the backbone and the temporal model, and classified by the output layers. Training uses AdamW with a cosine schedule, class-weighted cross-entropy with label smoothing for the phase, and binary cross-entropy for the tools.}
-\label{fig:training_pipeline}
-\end{figure}
+The training pipeline is built around the 11:1 class imbalance and is identical for all three architectures, which is what makes the comparison in Chapter~4 a controlled one. It combines four mechanisms---inverse-frequency class weighting, label smoothing, the auxiliary tool task, and a three-stage fine-tuning schedule---each of which is isolated by the ablation study in Section~\ref{sec:ablation}.
 
 \subsection{Loss Function}
-
-The total loss is a weighted sum of a phase term and a tool term:
+The network is trained on two tasks simultaneously. The total loss is a weighted sum of a phase term and a tool term:
 \begin{equation}
-\mathcal{L} = \mathcal{L}_{\text{phase}}(z_{\text{phase}}, y_{\text{phase}}) + \lambda \cdot \mathcal{L}_{\text{tool}}(z_{\text{tool}}, y_{\text{tool}})
+\mathcal{L} = \mathcal{L}_{\text{phase}}(z_{\text{phase}}, y_{\text{phase}}) + \lambda \cdot \mathcal{L}_{\text{tool}}(z_{\text{tool}}, y_{\text{tool}}),
 \label{eq:total_loss}
 \end{equation}
-where $\mathcal{L}_{\text{phase}}$ is class-weighted cross-entropy with label smoothing 0.1, $\mathcal{L}_{\text{tool}}$ is binary cross-entropy averaged over the seven tools, and $\lambda = 0.5$. Class weights are computed automatically as the inverse class frequency on the training split:
+where $\mathcal{L}_{\text{phase}}$ is class-weighted cross-entropy with label smoothing $0.1$, $\mathcal{L}_{\text{tool}}$ is binary cross-entropy over the seven instruments, and $\lambda = 0.5$. The tool task is auxiliary: because the visible instrument strongly cues the phase, learning to detect tools shapes a representation that also benefits phase recognition, an effect the ablation confirms.
+
+The class weight for phase $c$ is the inverse of its training frequency,
 \begin{equation}
-w_c = \frac{N}{C \cdot n_c}
+w_c = \frac{N}{C \cdot n_c},
 \label{eq:class_weight}
 \end{equation}
-where $N$ is the total number of training frames, $C = 7$ is the number of phases, and $n_c$ is the number of frames in phase $c$. The weights are scaled to sum to the number of classes. This offsets the $11.1\times$ imbalance without ignoring the common phases.
+where $N$ is the number of training frames, $C = 7$, and $n_c$ the frames in phase $c$; the weights are rescaled to sum to $C$. A rare closing phase thus contributes proportionally more to the loss than the dominant Calot phase, discouraging the model from collapsing onto the frequent phases.
 
-\subsection{Three-Stage Schedule}
-
-Training runs in three stages. In Stage 1 (5 epochs) the backbone is frozen and only the temporal model and output layers are trained. Stage 2 (10 epochs) continues this. In Stage 3 (10 epochs) the backbone is unfrozen and the whole network is fine-tuned, with the backbone learning rate set ten times smaller than the rest. The ablation runs use a shorter $3/6/6$ version.
+\subsection{Three-Stage Fine-Tuning Schedule}
+Fine-tuning a pretrained backbone jointly with a randomly initialised temporal model is unstable, as noisy gradients from the untrained head can corrupt the pretrained features. Training therefore proceeds in three stages. In Stage~1 (5 epochs) the backbone is frozen and only the temporal model and heads are trained; Stage~2 (10 epochs) continues with the backbone frozen; in Stage~3 (10 epochs) the backbone is unfrozen and the whole network is fine-tuned end-to-end, with the backbone learning rate ten times smaller so its features are refined gently. The ablation runs use a shorter $3/6/6$-epoch version.
 
 \subsection{Optimisation}
-
-The optimiser is AdamW~\cite{loshchilov2019decoupled} with a main learning rate of $1\times10^{-4}$, a backbone learning rate of $1\times10^{-5}$, weight decay of $1\times10^{-4}$, and a cosine schedule~\cite{loshchilov2017sgdr}. Mixed-precision (fp16) training~\cite{micikevicius2018mixed} keeps memory within the 4~GB budget; gradients are clipped to a maximum norm of 1.0. The batch sizes are 4 (M1), 8 (M2), and 4 (M3), the largest that fit in memory. Training stops early if validation macro-F1 does not improve for five epochs.
+The optimiser is AdamW~\cite{loshchilov2019decoupled}, which decouples weight decay from the gradient update and is well suited to fine-tuning pretrained models. The main learning rate is $1\times10^{-4}$, the backbone learning rate (in Stage~3) is $1\times10^{-5}$, and the weight decay is $1\times10^{-4}$; the learning rate follows a cosine schedule with warm restarts~\cite{loshchilov2017sgdr}. To stay within the 4~GB memory budget, training uses automatic mixed precision (fp16)~\cite{micikevicius2018mixed}, and gradients are clipped to a maximum norm of $1.0$ to guard against the occasional large update when the backbone is unfrozen. The batch sizes are the largest that fit in memory for each model---4 for M1, 8 for M2, and 4 for M3. Training stops early if validation macro-F1 does not improve for five consecutive epochs, and the checkpoint with the best validation macro-F1 is retained for testing. The random seed is fixed at 42 throughout.
 
 \subsection{Hardware and Software}
-
-All experiments ran on one NVIDIA GeForce RTX 2050 laptop GPU (4~GB) with an Intel Core i7 CPU and 24~GB of RAM, under Windows 11, using Python 3.13, PyTorch 2.6 with CUDA 12.4, torchvision, timm, OpenCV, and scikit-learn.
+All experiments were run on a single NVIDIA GeForce RTX~2050 laptop GPU (4~GB), with an Intel Core~i7 CPU and 24~GB RAM under Windows~11. The stack is Python~3.13, PyTorch~2.6 (CUDA~12.4), torchvision, \texttt{timm}~\cite{wightman2019timm}, OpenCV, and scikit-learn. This is intentionally commodity hardware: an objective of the thesis is to establish what is reachable without a data-centre GPU.
 
 \section{Evaluation Metrics}
 
-Accuracy alone is misleading on Cholec80: a model that always predicts the two common phases scores well while ignoring the short closing phases. The following metrics are therefore reported alongside accuracy.
+Frame-level accuracy is misleading on Cholec80, because predicting only the two dominant phases already scores high while failing on the closing phases. Several complementary metrics are therefore reported. \textbf{Accuracy} (fraction of correctly labelled frames) is reported for continuity but never used alone for model selection. \textbf{Macro-F1}, the primary metric, is the unweighted average of the seven per-phase F1 scores, $\frac{1}{C}\sum_{c} F1_c$ with $F1_c = 2P_cR_c/(P_c+R_c)$; because every phase contributes equally, it penalises neglect of the rare phases---the failure accuracy conceals. \textbf{Per-phase precision/recall/F1} and the row-normalised confusion matrix diagnose \emph{where} a model fails. The \textbf{edit score} evaluates the predicted phase \emph{sequence}: both sequences are run-length encoded into segments and the score is one minus their normalised Levenshtein distance, penalising over-segmentation that frame accuracy ignores. \textbf{ECE} and \textbf{NLL} (defined in Section~\ref{sec:decoding}) quantify calibration.
 
-\begin{itemize}
-    \item \textbf{Macro-F1.} The average of the seven per-phase F1 scores, giving every phase equal weight regardless of how common it is. This is the main metric for choosing models.
-    \item \textbf{Per-phase precision / recall / F1.} Shown together with the confusion matrix to see where each model fails.
-    \item \textbf{Edit score.} A segment-level metric that judges the quality of the predicted phase \emph{sequence} rather than each frame on its own.
-    \item \textbf{Expected Calibration Error (ECE) and Negative Log-Likelihood (NLL).} Used in the calibration analysis (Section~\ref{sec:calibration}).
-\end{itemize}
-
-At test time, the predicted phase for each frame is the one with the highest score, and a median filter of length fifteen is run over each video's predictions to remove single-frame errors.
+At test time the predicted phase is the highest-scoring one, and unless a decoder is specified, a length-15 median filter removes isolated single-frame errors.
 
 \section{Real-Time Decoding and Calibration}
 \label{sec:decoding}
 
-Besides the median filter, this thesis adds a decoder that turns the per-frame scores into a clean phase sequence using only past and present frames, so that it could run during surgery.
+This section introduces the core contribution of the second half of the thesis: a decoder that converts the noisy per-frame scores into a coherent phase sequence using only past and present frames, so that it could run live during surgery. It has three components---temperature calibration, a learned transition table, and a streaming Viterbi update---described in turn and then benchmarked against three baselines.
 
 \subsection{Temperature Calibration}
-
-For each model a single number $T^\star$ (the temperature) is found on the validation set by minimising the negative log-likelihood over a grid of values. Dividing the scores by $T^\star$ before the softmax tones down over-confident predictions and lowers the ECE, without changing which phase is chosen. The fitted values are 1.3 (M1), 1.1 (M2), and 1.2 (M3)---all above 1.0, which means all three models were over-confident.
+Temperature scaling fits a single scalar $T^\star$ per model on the validation set, giving calibrated probabilities $\mathrm{softmax}(z / T^\star)$: a value above $1.0$ softens an over-confident distribution. It is chosen by minimising the negative log-likelihood
+\begin{equation}
+\text{NLL}(T) = -\frac{1}{N}\sum_{i=1}^{N} \log \mathrm{softmax}(z_i / T)[y_i]
+\label{eq:nll}
+\end{equation}
+over a grid of candidate temperatures on the validation frames, where $y_i$ is the true phase of frame $i$. Because scaling all logits by the same constant does not change their ordering, calibration leaves the predicted phase---and therefore the accuracy---unchanged; it only rescales the confidence. Its quality is measured by the Expected Calibration Error, which partitions the frames into $B$ bins by predicted confidence and averages the gap between accuracy and confidence within each bin:
+\begin{equation}
+\text{ECE} = \sum_{b=1}^{B} \frac{|S_b|}{N}\,\bigl|\,\mathrm{acc}(S_b) - \mathrm{conf}(S_b)\,\bigr|,
+\label{eq:ece}
+\end{equation}
+where $S_b$ is the set of frames in bin $b$. The fitted temperatures are $1.3$ for M1, $1.1$ for M2, and $1.2$ for M3---all above $1.0$, confirming that every model was over-confident before calibration.
 
 \subsection{Learned Transition Table}
-
-A transition table $A$, where $A[i, j]$ is the probability of moving from phase $i$ to phase $j$ from one second to the next, is built from the 40 training videos by counting one-step transitions at 1~fps (with a small smoothing constant). The table is strongly diagonal---the chance of staying in the same phase from one second to the next is between 0.988 and 0.999---and the off-diagonal weight sits on the next phase, matching the fixed order of cholecystectomy.
-
-\subsection{Real-Time Decoder}
-
-The decoder keeps a running score $\alpha_t[c]$ for each phase $c$, equal to the best total score of any path ending in phase $c$ at time $t$. At each step,
+The transition table $A$ encodes the temporal structure of the operation. Entry $A[i,j]$ is the probability of being in phase $j$ one second after being in phase $i$. It is estimated from the 40 training videos by counting one-step transitions at 1~fps, with Laplace (add-one) smoothing so that no transition has exactly zero probability:
 \begin{equation}
-\alpha_t[c] = \log\,\text{softmax}(z_t / T^\star)[c] + \max_{c'} \big( \alpha_{t-1}[c'] + \log A[c', c] \big),
+A[i,j] = \frac{1 + \#\{t : y_t = i,\ y_{t+1} = j\}}{C + \#\{t : y_t = i\}}.
+\label{eq:transition}
+\end{equation}
+The resulting table is strongly diagonal: the probability of remaining in the same phase from one second to the next lies between $0.988$ and $0.999$, reflecting that phases persist far longer than one second. The small off-diagonal mass concentrates on the immediately following phase, which mirrors the fixed chronological order of cholecystectomy. Crucially, this ordering is \emph{learned from data} rather than hard-coded, so the decoder can also represent the rare legitimate deviations that a strict monotonic rule would forbid.
+
+\subsection{Streaming Viterbi Decoder}
+The decoder maintains a running score $\alpha_t[c]$ for each phase $c$, defined as the score of the best path that ends in phase $c$ at time $t$. It is a streaming (online) Viterbi recursion:
+\begin{equation}
+\alpha_t[c] = \underbrace{\log \mathrm{softmax}(z_t / T^\star)[c]}_{\text{emission (calibrated)}} + \underbrace{\max_{c'} \bigl( \alpha_{t-1}[c'] + \log A[c', c] \bigr)}_{\text{transition}},
 \label{eq:viterbi}
 \end{equation}
-and the predicted phase is the one with the highest $\alpha_t$. Each step costs only 49 operations for seven phases, so it runs much faster than real time. The calibrated scores and the transition table are added together in log space; if the scores are too sharp, the table is ignored, which is why calibration is needed for the table to help.
+and the phase emitted at time $t$ is $\arg\max_c \alpha_t[c]$ (Figure~\ref{fig:decoder_steps}). The recursion depends only on the previous state $\alpha_{t-1}$ and the current logits $z_t$, so it uses no future information and runs frame by frame during surgery. Each update is a $7\times7$ maximisation, orders of magnitude below the $40$~ms between frames of 25~fps video.
 
-The decoder is compared against three baselines: raw predictions, median-15 smoothing, and an \textbf{offline} pass over the whole video that enforces the fixed phase order using future frames. The offline pass needs the full video, so it is an upper bound, not a method that could run live.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/decoder_steps.png}
+\caption{One update of the streaming Viterbi decoder: the transition step combines the previous best-path scores with the learned transition weights, the emission step adds the log of the calibrated per-frame probabilities, and the highest-scoring phase is emitted. Only past and present frames are used.}
+\label{fig:decoder_steps}
+\end{figure}
+
+The additive log-space form explains why calibration is a prerequisite. The emission and transition terms are summed directly, so an over-sharp emission distribution (as before calibration) dominates and the transition prior is ignored. Dividing by $T^\star > 1$ flattens the emission enough for the transition table to influence the decoded path---the mechanism by which calibration enables the learned ordering to help.
+
+\subsection{Baselines}
+The decoder is compared against three references. \textbf{Raw predictions} take the per-frame $\arg\max$. \textbf{Median-15} applies a length-15 median filter to them. The \textbf{offline monotonic decoder} performs a full Viterbi pass over the whole video under a hard non-decreasing constraint, using future frames; requiring the complete video, it cannot run during surgery and serves only as a non-causal upper bound.
 
 \section{Ablation and Ensemble Design}
 
-Four ablations each change one thing relative to the M1 baseline, to see what that one thing is worth: \textbf{A1} removes the tool-detection task (phase only); \textbf{A2} removes class weighting (plain cross-entropy); \textbf{A3} doubles the sequence to sixteen frames and halves the batch size; and \textbf{A4} turns off the median filter at test time.
+\subsection{Ablations}
+Four ablations each modify a single component relative to the M1 baseline so that the effect of that component can be read off directly. \textbf{A1} removes the auxiliary tool-detection task, training on the phase objective alone. \textbf{A2} removes class weighting, reverting to a plain (unweighted) cross-entropy. \textbf{A3} doubles the temporal window from eight to sixteen frames and halves the batch size to compensate for the extra memory. \textbf{A4} disables the test-time median filter. All ablations use the same optimiser and the shorter $3/6/6$-epoch schedule, and differ from the baseline in exactly one factor.
 
-Three ways of combining the three models are tested: \textbf{simple averaging} of their predictions, \textbf{averaging weighted by validation F1}, and \textbf{majority voting} over their per-frame choices. All three pass through the same median filter before evaluation. The weighted average is
+\subsection{Ensembles}
+Three strategies for combining the three trained models are evaluated. \textbf{Simple averaging} takes the mean of their per-frame probability vectors; \textbf{validation-weighted averaging} takes a weighted mean; and \textbf{majority voting} takes the modal per-frame prediction. All three are passed through the same median filter before evaluation, so they are compared on equal terms. The weighted average predicts
 \begin{equation}
 \hat{y} = \arg\max_c \sum_{m=1}^{M} \omega_m \, p_m(c \mid x),
 \label{eq:ensemble}
 \end{equation}
-where $M = 3$ is the number of models, $p_m(c \mid x)$ is the probability model $m$ gives to phase $c$, and the weight $\omega_m$ is proportional to model $m$'s validation macro-F1.
+where $M = 3$, $p_m(c \mid x)$ is the probability model $m$ assigns to phase $c$, and the weight $\omega_m$ is proportional to model $m$'s validation macro-F1, so that a stronger model has a larger say in the combined prediction.

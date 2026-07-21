@@ -3,13 +3,14 @@
 <p style="font-size:13pt; font-weight:bold;">DEPARTMENT OF INFORMATION AND COMMUNICATION TECHNOLOGY</p>
 <p style="font-size:11pt; color:#555; margin-top:8px;">VIETNAM – FRANCE UNIVERSITY</p>
 <br><br><br><br>
-<p style="font-size:18pt; font-weight:bold; margin-top:48px;">BACHELOR'S THESIS REPORT</p>
+<p style="font-size:18pt; font-weight:bold; margin-top:48px;">STUDENT SCIENTIFIC RESEARCH REPORT</p>
+<p style="font-size:12pt; color:#555; margin-top:4px;">Student Scientific Research Competition 2026</p>
 <br>
 <p style="font-size:15pt; font-weight:bold; max-width:560px; margin:0 auto;">A Controlled Comparison of Convolutional, Recurrent, and Transformer Architectures for Surgical Phase Recognition on Cholec80</p>
 <br><br><br><br>
 <table style="margin:32px auto; border:none;">
-<tr><td style="border:none; text-align:right; font-weight:bold; padding:4px 12px;">Submitted by:</td><td style="border:none; text-align:left; padding:4px 12px;">Nguyen Trong Du</td></tr>
-<tr><td style="border:none; text-align:right; font-weight:bold; padding:4px 12px;">Supervisor:</td><td style="border:none; text-align:left; padding:4px 12px;">Dr. Vu Trong Sinh</td></tr>
+<tr><td style="border:none; text-align:right; font-weight:bold; padding:4px 12px;">Principal investigator:</td><td style="border:none; text-align:left; padding:4px 12px;">Nguyễn Trọng Bách</td></tr>
+<tr><td style="border:none; text-align:right; font-weight:bold; padding:4px 12px;">Academic advisor:</td><td style="border:none; text-align:left; padding:4px 12px;">Dr. Vu Trong Sinh</td></tr>
 </table>
 <br><br><br><br>
 <p style="font-size:12pt; margin-top:48px;">June 2026</p>

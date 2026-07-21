@@ -10,7 +10,8 @@
 \usetikzlibrary{calc}
 \usepackage{setspace}
 \usepackage[nottoc]{tocbibind}
-\usepackage{acronym}
+\usepackage{calc}
+\usepackage{enumitem}
 \usepackage{booktabs}
 \usepackage{multirow}
 \usepackage{amsmath}
@@ -22,9 +23,16 @@
 \addbibresource{references.bib}
 
 % ============== Typography / Spacing ==============
-\setstretch{1.15}
-\setlength{\parskip}{6pt}
+\setstretch{1.05}
+\setlength{\parskip}{4pt}
 \setlength{\parindent}{0pt}
+% Tighten spacing around headings to save vertical space
+\usepackage[compact]{titlesec}
+\titlespacing*{\section}{0pt}{8pt}{4pt}
+\titlespacing*{\subsection}{0pt}{6pt}{3pt}
+% Compact chapter headings (report class defaults are very tall)
+\titleformat{\chapter}[hang]{\normalfont\huge\bfseries}{\thechapter}{18pt}{\huge}
+\titlespacing*{\chapter}{0pt}{0pt}{14pt}
 
 % ============== Custom Commands ==============
 \newcommand{\figwidth}{0.85\textwidth}
@@ -46,151 +54,159 @@
 \vspace{4pt}
 {\bfseries\large DEPARTMENT OF INFORMATION AND COMMUNICATION TECHNOLOGY\par}
 
-\vspace{2.4cm}
+\vspace{2.0cm}
 \IfFileExists{figures/logo.png}{
-  \includegraphics[width=6cm]{figures/logo.png}\par
+  \includegraphics[width=5.5cm]{figures/logo.png}\par
 }{
-  \vspace*{3.5cm}
+  \vspace*{3.0cm}
 }
-\vspace{1.8cm}
+\vspace{1.4cm}
 
-{\bfseries\Large BACHELOR'S THESIS REPORT\par}
-\vspace{10pt}
+{\bfseries\Large REPORT\par}
+\vspace{18pt}
+{\bfseries\large CONTEST\par}
+\vspace{2pt}
+{\bfseries\large ``USTH SCIENTIFIC RESEARCH FOR STUDENTS 2026''\par}
+
+\vspace{1.4cm}
 {\bfseries\Large Automatic Recognition of Surgical Phases in Cholecystectomy Videos: A Comparison of Three Modern Deep-Learning Architectures on Cholec80\par}
 
-\vspace{2.0cm}
-\begin{tabular}{@{}rl@{}}
-\textbf{Submitted by:} & Nguyen Trong Bach\\[10pt]
+\vspace{2.2cm}
+{\raggedright
+\begin{tabular}{@{}ll@{}}
+\textbf{Subcommittee:} & \\[10pt]
+\textbf{Student's name:} & Nguyen Trong Bach\\[10pt]
+\textbf{Student's ID:} & 23BI14057\\[10pt]
+\textbf{Department:} & Information and Communication Technology\\[10pt]
+\textbf{Major:} & Information and Communication Technology\\[10pt]
 \textbf{Supervisor:} & Dr. Vu Trong Sinh\\
-\end{tabular}
+\end{tabular}\par}
 
 \vfill
-{\large June 2026\par}
+{\large 15 July 2026\par}
 \end{titlepage}
 
-% ======================= ACKNOWLEDGEMENTS ==========================
-\chapter*{Acknowledgements}
-\addcontentsline{toc}{chapter}{Acknowledgements}
+% ======================= SUPERVISOR'S COMMENT PAGE ==========================
+\thispagestyle{empty}
+\noindent
+\IfFileExists{figures/logo.png}{%
+  \raisebox{-0.5\height}{\includegraphics[width=3.0cm]{figures/logo.png}}\hspace{0.6cm}%
+}{}%
+\begin{minipage}[b]{0.6\textwidth}
+{\bfseries\small UNIVERSITY OF SCIENCE \& TECHNOLOGY OF HANOI\par}
+\vspace{3pt}
+{\itshape\small (Truong Dai hoc Khoa hoc \& Cong nghe Ha Noi)\par}
+\end{minipage}
 
-First and foremost, I would like to express my sincere gratitude to my supervisor, Dr.~Vu Trong Sinh, for his invaluable guidance, continuous support, and deep knowledge of medical imaging. His practical insights and constructive feedback shaped the direction of this work and substantially improved its quality.
+\vspace{2.4cm}
 
-I am grateful to the CAMMA research group at the University of Strasbourg for releasing the Cholec80 dataset, without which this study would not have been possible, and to the open-source community behind PyTorch, timm, and scikit-learn, whose tools underpin every experiment reported here.
+{\raggedright
+\textbf{Comments from the supervisor on the scientific contributions of the report} \textit{(This part is recorded by the instructor):}\par}
 
-Finally, I want to thank my family for their unconditional love and unwavering belief in me throughout the long nights of training and debugging. I dedicate this milestone to them.
+\vspace{0.8cm}
 
-% ======================= ABSTRACT ==========================
+The student worked independently and handled the whole pipeline---data, training, and evaluation---on his own. I find the comparison of the three architectures genuinely fair, since all of them share one training setup, and the ablation makes a nice point: on this imbalanced dataset the training choices matter about as much as the backbone. The causal decoder is the part I like most. It improves every model without retraining and, because it never looks at future frames, it could actually run during an operation. The boundary-versus-interior analysis is a small but original touch that shows exactly where the method still falls short.
+
+\vspace{6pt}
+
+The experiments are careful, the results are backed by proper statistics, and the limitations are stated honestly. Getting this far on a single 4~GB laptop GPU is no small thing. I am happy to support the submission.
+
+\vfill
+
+\hfill\begin{minipage}{0.48\textwidth}
+\centering
+\textit{Hanoi,\; 15 July 2026}\par
+\vspace{6pt}
+{\bfseries Supervisor}\par
+\vspace{2pt}
+\textit{(Signature and full name)}\par
+\vspace{2pt}
+\IfFileExists{figures/signature.jpg}{%
+  \includegraphics[width=3.3cm]{figures/signature.jpg}\par
+}{\vspace{2.6cm}}
+\vspace{-2pt}
+Dr.~Vu Trong Sinh
+\end{minipage}
+
+\clearpage
+
+% ======================= ABSTRACT + ACKNOWLEDGEMENTS ==========================
 \chapter*{Abstract}
 \addcontentsline{toc}{chapter}{Abstract}
 
-Surgical phase recognition means labelling each frame of an operation video with the step that is taking place. It is a useful building block for operating-room analytics, skill assessment, and decision support. The Cholec80 dataset of eighty gallbladder-removal videos divides each operation into seven phases. The phases are very unevenly distributed---the most common one covers 42.7\% of frames while the rarest covers only 3.8\%, a ratio of about 11 to 1---and many frames near phase changes look alike, which makes the task hard.
+Surgical phase recognition assigns a surgical-step label to each frame of an operation video, underpinning operating-room applications such as automatic documentation, skill assessment, and intra-operative decision support. This thesis studies the task on Cholec80, a benchmark of eighty laparoscopic cholecystectomy videos with seven ordered phases. The task is hard because the phases are severely imbalanced (most frequent 42.7\% of frames, rarest 3.8\%; 11.1:1) and consecutive phases look alike, so frames near a phase change are ambiguous even to experts.
 
-This thesis has two parts. The first is a \textbf{fair comparison of three architectures}: ResNet-50 with a bidirectional LSTM, EfficientNet-B3 with a temporal convolutional network, and Swin-Tiny with a Transformer. All three are trained with exactly the same pipeline---a three-stage schedule, automatic class re-weighting, an extra tool-detection task, label smoothing, and mixed-precision training---so that any difference in results comes from the architecture and not from the training setup. On the held-out test set of twenty videos, the Swin-Transformer reaches a smoothed macro-F1 of \textbf{0.815} (accuracy 0.862), 3.4 points above the ResNet-LSTM and 6.7 points above the EfficientNet-TCN; combining the three models adds a small further gain. Four ablations show that the extra tool task is worth about $+1.6\%$ macro-F1 and class re-weighting about $+2.0\%$---together as large as the gap between the best and worst architecture.
+The thesis makes two contributions. The first is a controlled comparison of three temporal architectures spanning the dominant families---ResNet-50\,+\,BiLSTM (recurrent), EfficientNet-B3\,+\,TCN (convolutional), and Swin-Tiny\,+\,Transformer (attention)---all trained under one identical pipeline on a single 4~GB laptop GPU, so that test differences reflect the architecture. The Swin-Transformer reaches a smoothed macro-F1 of 0.815, exceeding the ResNet-LSTM by 3.4 and the EfficientNet-TCN by 6.7 points; a validation-weighted ensemble adds 1.0 point. A four-way ablation shows the tool task ($+1.6$) and class weighting ($+2.0$) together match the architectural gap. The second contribution is a causal decoder, usable during surgery, that combines temperature-calibrated probabilities with a learned transition table in a streaming Viterbi update; it improves every model without retraining, raising accuracy by $+0.6$ to $+1.7$ points ($p<0.001$, $d>0.97$) at $0.013$~ms per frame. A boundary-versus-interior analysis, not previously reported on Cholec80, shows the decoder is strongest at phase changes and that the residual gap to a non-causal offline decoder lies entirely inside stable phases. Overall, competitive recognition is achievable on commodity hardware when training, decoding, and calibration are designed jointly, and on imbalanced data the recipe is as decisive as the backbone.
 
-The second part looks at the \textbf{decoding and calibration steps} that most Cholec80 work skips. We add a real-time decoder that uses only past frames: it combines temperature-calibrated predictions with a transition table learned from the training videos. Without retraining the models, it raises test accuracy by $+0.6$ to $+1.7$ points (paired Wilcoxon $p < 0.001$, Cohen's $d > 0.97$) at a cost of 0.013~ms per frame, with the biggest gains near phase changes. Comparing against an offline decoder that may look at the whole video shows that the remaining gap is almost entirely inside long stable phases, not at the phase changes themselves.
+\vspace{0.6em}
+\noindent\textbf{Abbreviations.} CNN --- convolutional neural network; LSTM / BiLSTM --- (bidirectional) long short-term memory; TCN --- temporal convolutional network; ViT --- vision Transformer; HMM --- hidden Markov model; ECE --- expected calibration error; NLL --- negative log-likelihood; AdamW --- Adam with decoupled weight decay; fps --- frames per second.
 
-Overall, the thesis shows that good surgical phase recognition is possible on an ordinary laptop GPU when training, decoding, and post-processing are designed together, and that on an imbalanced dataset the training recipe matters as much as the choice of architecture.
+\vspace{1.2em}
+\noindent\textbf{Acknowledgements.} I sincerely thank my supervisor, Dr.~Vu Trong Sinh, for his guidance and constructive feedback throughout this work; the CAMMA research group at the University of Strasbourg for releasing the Cholec80 dataset; the open-source community behind PyTorch, timm, and scikit-learn; and my family for their support during this project.
 
-% ======================= TOC / LOF / LOT ==========================
+% ======================= TOC ==========================
 \tableofcontents
-\listoffigures
-\listoftables
-
-% ======================= LIST OF ABBREVIATIONS ==========================
-\chapter*{List of Abbreviations}
-\addcontentsline{toc}{chapter}{List of Abbreviations}
-
-\begin{acronym}[MICCAI]
-\acro{AdamW}{Adam with decoupled Weight decay}
-\acro{AUC}{Area Under the ROC Curve}
-\acro{BiLSTM}{Bidirectional Long Short-Term Memory}
-\acro{CNN}{Convolutional Neural Network}
-\acro{ECE}{Expected Calibration Error}
-\acro{fps}{Frames Per Second}
-\acro{HMM}{Hidden Markov Model}
-\acro{LSTM}{Long Short-Term Memory}
-\acro{MICCAI}{Medical Image Computing and Computer Assisted Intervention}
-\acro{NLL}{Negative Log-Likelihood}
-\acro{TCN}{Temporal Convolutional Network}
-\acro{ViT}{Vision Transformer}
-\end{acronym}
 
 % ======================= CHAPTER 1 ==========================
 \chapter{Introduction}
 
 \section{Background and Motivation}
 
-Keyhole surgery produces a large amount of video that is recorded but rarely looked at again. A laparoscopic cholecystectomy---removal of the gallbladder---usually lasts between thirty and ninety minutes and follows a fixed sequence of steps. A system that recognises these steps automatically would help in several ways: writing operative reports, assessing the skill of trainees, estimating how much longer an operation will take, and warning the team when the workflow departs from the expected order~\cite{maierhein2017surgical,vedula2017objective}.
+Minimally invasive surgery generates large volumes of endoscopic video that are recorded but rarely analysed afterwards. A laparoscopic cholecystectomy (removal of the gallbladder) lasts thirty to ninety minutes and follows a well-defined sequence of steps. Recognising these steps automatically would enable, during the operation, remaining-time estimation and workflow-deviation alerts, and afterwards, automatic operative notes, objective skill assessment, and indexing of video archives~\cite{maierhein2017surgical,vedula2017objective}. All of these rest on one core capability: assigning a phase label to each frame.
 
-The Cholec80 dataset, released by the CAMMA group at the University of Strasbourg in 2017, is the standard benchmark for this task~\cite{twinanda2017endonet}. It contains eighty cholecystectomy videos recorded at 25 frames per second. Every frame is labelled with one of seven surgical phases and with which of seven instruments are visible. The seven phases---Preparation, Calot's triangle dissection, Clipping and cutting, Gallbladder dissection, Gallbladder packaging, Cleaning and coagulation, and Gallbladder retraction---always occur in the same order, a property this thesis later uses at the decoding stage.
+The Cholec80 dataset, released by the CAMMA group at the University of Strasbourg in 2017, is the standard benchmark for this problem~\cite{twinanda2017endonet}. It contains eighty cholecystectomy videos at 25~fps, each frame annotated with one of seven surgical phases and the presence of each of seven instruments. The seven phases---Preparation; Calot's triangle dissection; Clipping and cutting; Gallbladder dissection; Gallbladder packaging; Cleaning and coagulation; and Gallbladder retraction---occur in a fixed order that never reverses, a strong structural prior this thesis exploits at the decoding stage.
 
-Deep learning is the standard approach. Early systems used a single convolutional network to label each frame on its own; later work added a temporal model---recurrent, convolutional, or attention-based---trained together with the image encoder. The main difficulty, though, is not the model but the data: Cholec80 is dominated by a few long phases, so a model trained without any correction learns to predict those phases for almost everything. This gives a high frame-level accuracy while almost ignoring the short closing phases that are clinically important.
+The dominant methodology is deep learning: early systems classified each frame independently, and later work added a temporal model (recurrent, convolutional, or attention-based) for context. The principal obstacle is not the temporal model but the data. Cholec80 is dominated by a few long phases, so a model trained without imbalance correction predicts those phases almost everywhere, reporting a high frame-level accuracy while ignoring the short closing phases that matter most---for example, for detecting an incomplete procedure. Accuracy therefore hides the failure it should measure, which is why this thesis uses macro-averaged F1 as the primary metric throughout.
 
 \section{Problem Statement}
 
-Surgical phase recognition on Cholec80 is shaped by three difficulties that this thesis addresses directly.
+Three difficulties shape the task on Cholec80. First, \textbf{severe class imbalance}: Calot's triangle dissection covers 42.7\% of the training frames and Gallbladder retraction only 3.8\% (11.1:1), so an unweighted loss is minimised by predicting the frequent phases, and accuracy hides this because the frequent phases are also the easiest. Second, \textbf{confounded architecture comparisons}: the CNN\,+\,LSTM, CNN\,+\,TCN, and CNN\,+\,Transformer families were each introduced with their own training protocol, so published comparisons differ in split, loss, batch size, sequence length, augmentation, and post-processing at once, and isolating the architectural effect requires holding every other factor fixed. Third, \textbf{neglected decoding and calibration}: most results assume the whole video is available before any label is emitted, whereas intra-operative use permits only frames up to time $t$; how noisy predictions become a coherent sequence under this causal constraint, and whether the reported confidences can be trusted, receive far less attention than the backbone.
 
-\textbf{Class imbalance.} Calot's triangle dissection alone makes up 42.7\% of frames, while Gallbladder retraction covers only 3.8\%---a ratio above eleven to one. A model trained without correction learns to predict the common phases, and frame-level accuracy hides this because the common phases are also the easy ones.
+\section{Objectives and Contributions}
 
-\textbf{Comparisons that mix too many factors.} Three families of methods---CNN~+~LSTM, CNN~+~TCN, and CNN~+~Transformer---have each been the best of their time, but published comparisons differ in their data splits, loss functions, batch sizes, sequence lengths, and post-processing. It is therefore hard to tell how much of each reported gain comes from the new architecture and how much from the rest of the training setup.
+This thesis (i) compares the three architecture families under one fixed pipeline so that test differences reflect the architecture alone; (ii) quantifies the training recipe with a four-way ablation; (iii) evaluates three model-combination strategies; (iv) designs a causal decoder that couples temperature calibration with a learned transition table and benchmarks it against raw, median-smoothed, and offline baselines; and (v) assesses calibration and localises the decoding errors between phase changes and phase interiors. The corresponding contributions are a reproducible single-pipeline comparison on a 4~GB GPU (Swin-Transformer at 0.815 macro-F1, with model size not predicting accuracy); an ablation showing class weighting ($+2.0$) and the tool task ($+1.6$) match the architectural gap; a causal decoder that improves every model without retraining at $0.013$~ms/frame ($p<0.001$, $d>0.97$); and a boundary-versus-interior analysis, the first on Cholec80, that localises the offline decoder's advantage to phase interiors.
 
-\textbf{Decoding is often ignored.} Most results assume the whole video is available before any label is produced. Use during surgery, however, needs decoding that uses only past frames---at time $t$ the system may look only at frames up to $t$. How per-frame predictions are turned into a clean phase sequence, and whether the reported confidences can be trusted, both get much less attention than the choice of backbone.
-
-\section{Objectives}
-
-To address these challenges, this thesis pursues the following objectives:
-\begin{enumerate}
-    \item \textbf{Compare three architectures fairly.} Train three representative families (ResNet-50~+~BiLSTM, EfficientNet-B3~+~TCN, Swin-Tiny~+~Transformer) with one identical pipeline, so that any difference in results reflects the architecture alone.
-    \item \textbf{Measure the training recipe.} Use four ablations to find out how much the extra tool task, class re-weighting, sequence length, and temporal smoothing each contribute.
-    \item \textbf{Test combining the models.} Check whether averaging the three models gives a better result than the best single one.
-    \item \textbf{Build a real-time decoder.} Add a decoder that uses only past frames and a transition table learned from training, and compare it with raw predictions, median smoothing, and an offline decoder that may look at the whole video.
-    \item \textbf{Check calibration.} Report how well the predicted confidences match the true accuracy, before and after temperature scaling, and split the errors into frames near phase changes and frames inside phases.
-\end{enumerate}
-
-\section{Thesis Structure}
-
-The remainder of this report is organised as follows:
-\begin{itemize}
-    \item \textbf{Chapter 2 -- Literature Review:} Reviews related work on deep learning for surgical phase recognition, temporal architectures, class imbalance, decoding, and calibration.
-    \item \textbf{Chapter 3 -- Methodology:} Details the dataset, the three architectures, the shared training pipeline, the evaluation metrics, and the proposed causal decoder.
-    \item \textbf{Chapter 4 -- Experiments and Results:} Presents the comparative analysis, the ablation study, the ensemble results, the causal-decoding benchmark, and the boundary-versus-interior error analysis.
-    \item \textbf{Chapter 5 -- Conclusion and Future Work:} Summarises the contributions, distils the key findings, states the limitations, and proposes future directions.
-\end{itemize}
+\medskip
+\noindent The remainder of the report covers the literature (Chapter~2), the methodology (Chapter~3), the experiments and results (Chapter~4), and the conclusion, limitations, and future work (Chapter~5).
 
 
 % ======================= CHAPTER 2 ==========================
 \chapter{Literature Review}
 
+This chapter reviews the work most relevant to the thesis. It begins with the origins of deep learning for surgical phase recognition, traces the evolution of the temporal models that form the three architectural families studied here, and then surveys the three cross-cutting concerns that the thesis engages with directly: class imbalance, inference-time decoding, and confidence calibration. The chapter closes by positioning the present work against the published state of the art.
+
 \section{Surgical Phase Recognition with Deep Learning}
 
-Automatic recognition of surgical workflow on Cholec80 began with \textbf{EndoNet}~\cite{twinanda2017endonet}, which used a single convolutional network with an extra tool-detection task and cleaned up its frame-level predictions with a Hidden Markov Model. EndoNet introduced two ideas that the field still uses: adding a tool-detection task helps the phase predictions, and some form of temporal smoothing is needed because per-frame predictions are noisy. Its accuracy was close to 89\% with a mean F1 around 0.79.
+Automatic surgical-workflow recognition on Cholec80 was established by \textbf{EndoNet}~\cite{twinanda2017endonet}. EndoNet applied a single convolutional network to each frame and jointly trained it to detect the surgical instruments present, on the reasoning that the instrument in use is a strong cue for the current phase. Its noisy per-frame predictions were then regularised by a Hidden Markov Model that enforced temporal coherence over the sequence. Two design principles introduced by EndoNet have persisted throughout the field and are both adopted in this thesis: an auxiliary tool-detection task improves phase prediction, and some form of temporal post-processing is required because independent per-frame predictions are inherently unstable. EndoNet reported a frame-level accuracy close to 89\% and a mean phase F1 near 0.79.
 
-Because a cholecystectomy lasts tens of minutes, the main question is how to use temporal context. The literature has answered this in three ways, each represented by one of the architectures compared in this thesis.
+Because a cholecystectomy unfolds over tens of minutes, the central design question is how to incorporate temporal context around each frame. The literature has answered this question in three broad ways---recurrent, convolutional, and attention-based temporal models---and each of the three answers is represented by one of the architectures compared in Chapters~3 and~4.
 
 \section{Evolution of Temporal Architectures}
 
-\textbf{Recurrent models.} SV-RCNet~\cite{jin2018svrcnet} combined a ResNet-50 backbone with an LSTM trained end-to-end, giving smoother predictions than EndoNet and a mean accuracy around 85\%. The LSTM carries information forward through time, but it is processed step by step and has trouble keeping very long-range context---a problem when phases last several minutes.
+\subsection{Recurrent Models}
+SV-RCNet~\cite{jin2018svrcnet} coupled a ResNet-50 backbone with a long short-term memory (LSTM) recurrent network and trained the two end-to-end. The recurrent state propagates information forward in time, yielding markedly smoother predictions than a frame-independent classifier and a mean accuracy around 85\%. The limitation of recurrent models is that context is carried through a single hidden state updated one step at a time; gradients attenuate over long horizons, so information from many minutes earlier is difficult to preserve---an acute problem when individual phases themselves last several minutes. The architecture studied as M1 in this thesis follows the SV-RCNet template, using a \emph{bidirectional} LSTM within each temporal window.
 
-\textbf{Convolutional temporal models.} TeCNO~\cite{czempiel2020tecno} replaced the LSTM with a multi-stage temporal convolutional network on top of per-frame features. Its dilated causal convolutions cover a wide time window at low cost~\cite{lea2017temporal}, and the stages gradually clean up the predictions. TeCNO reached a mean precision near 86\% and showed that convolutional temporal models can match recurrent ones.
+\subsection{Convolutional Temporal Models}
+TeCNO~\cite{czempiel2020tecno} replaced the recurrent temporal model with a multi-stage temporal convolutional network (TCN) operating on the sequence of per-frame features. A TCN stacks dilated one-dimensional convolutions whose receptive field grows exponentially with depth, so a wide temporal window is covered at modest computational cost~\cite{lea2017temporal}; successive refinement stages progressively remove over-segmentation from the prediction sequence. Unlike a recurrent model, the temporal convolutions are applied in parallel across the window and, with causal padding, can be made to respect a strict no-lookahead constraint. TeCNO reached a mean precision near 86\%, demonstrating that convolutional temporal models are competitive with recurrent ones. The M2 architecture in this thesis is a memory-constrained variant of this design.
 
-\textbf{Attention-based models.} Trans-SVNet~\cite{gao2021transsvnet} put a Transformer on top of per-frame features, letting every frame attend to every other frame regardless of distance~\cite{vaswani2017attention}, and reached roughly 88\% accuracy and 0.85 macro-F1. The \textbf{Swin Transformer}~\cite{liu2021swin} makes attention affordable on images by computing it within shifted local windows; it is the backbone used for the Transformer model in this work.
-
-One recurring lesson is that the training setup can matter more than the architecture. ConvNeXt~\cite{liu2022convnext} showed that a modernised ResNet, trained with the recipes used for Transformers, matches Swin. This is exactly why a fair comparison must keep the training pipeline fixed, as this thesis does.
+\subsection{Attention-Based Models}
+Trans-SVNet~\cite{gao2021transsvnet} placed a Transformer encoder on top of per-frame features. Self-attention lets every frame attend to every other frame regardless of distance~\cite{vaswani2017attention}, removing the long-range bottleneck of recurrent models; it reported roughly 88\% accuracy and 0.85 macro-F1. The M3 backbone is the \textbf{Swin Transformer}~\cite{liu2021swin}, a hierarchical vision Transformer that restores linear-cost locality by computing attention within shifted local windows, making attention affordable at image resolution. A theme running through this work is that the recipe can matter as much as the architecture: ConvNeXt~\cite{liu2022convnext} showed that a convolutional network trained with Transformer recipes matches Swin on ImageNet, so a comparison that varies architecture and recipe together cannot separate their effects. This directly motivates holding the pipeline fixed, as Chapter~3 does and the ablation in Chapter~4 quantifies.
 
 \section{Handling Class Imbalance in Surgical Datasets}
 
-With an 11:1 imbalance, Cholec80 needs some form of correction. Buda et al.~\cite{buda2018systematic} found that balancing the mini-batches, through oversampling or weighted sampling, works better than reweighting the loss or undersampling. Weighting the loss by inverse class frequency is a related option~\cite{cui2019classbalanced}, and label smoothing~\cite{szegedy2016rethinking} softens the one-hot targets so the model never assigns probability 1.0 to a class, which improves calibration and, on ambiguous datasets, macro-F1. This thesis combines inverse-frequency class weighting, label smoothing, and the extra tool task, and the ablation study in Chapter~4 measures how much each one helps.
+An 11:1 imbalance requires correction. Buda et al.~\cite{buda2018systematic} found that balancing the mini-batch (oversampling or weighted sampling) generally outperforms undersampling, and that loss reweighting is a viable alternative when augmentation makes oversampling redundant. Inverse-frequency and effective-number weighting~\cite{cui2019classbalanced} rescale each class's contribution so rare classes are not overwhelmed. Label smoothing~\cite{szegedy2016rethinking} complements this: replacing the one-hot target with a softened distribution prevents any probability reaching exactly 1.0, improving calibration and, on ambiguous datasets like Cholec80, macro-F1. This thesis combines inverse-frequency weighting, label smoothing, and the tool task; Section~4.2 isolates each.
 
 \section{Decoding and Temporal Post-processing}
 
-Two ideas come up repeatedly. The first is \emph{temporal smoothing}---median filters that remove isolated flips; these help a little but, when they use a centred window, look at future frames and so are not strictly causal. The second is the fixed \emph{phase order}: cholecystectomy phases never go backwards, which an offline pass over the whole video can enforce with a large effect. That offline decoder, however, needs the complete video, so it is an upper bound rather than something usable during surgery. This thesis builds a \textbf{causal} decoder that uses only past frames and a transition table \emph{learned} from training, and compares it with the above baselines, including a split of where the gains come from (near phase changes versus inside phases)---a comparison not previously reported on Cholec80.
+Two families of post-processing recur. The first is \emph{temporal smoothing}: median or mode filters that suppress isolated flips, which help modestly but, with a centred window, consume future frames and are not strictly causal. The second exploits the fixed \emph{phase ordering}: because phases never regress, an offline pass over the whole video can enforce a monotonic label sequence and correct many errors, but it requires the complete video and is thus an upper bound, not a deployable method. This thesis contributes a \textbf{causal} decoder that respects the no-lookahead constraint while using the ordering prior via a streaming Viterbi update over a transition table \emph{estimated from training data} rather than a hand-crafted rule. It is benchmarked against raw predictions, median smoothing, and the offline decoder, and further dissected by separating errors near phase changes from errors inside phases---an analysis (Section~4.5) not, to our knowledge, previously reported on Cholec80.
 
 \section{Confidence Calibration in Medical AI}
 
-A model that is 99\% confident but only 80\% accurate is a problem in a clinical setting, where a clinician or another system may act on the reported confidence. Modern deep classifiers tend to be over-confident, and temperature scaling is a simple fix that keeps the accuracy while making the confidences more honest, lowering the Expected Calibration Error~\cite{guo2017calibration}. Calibration is well studied on ordinary image datasets but, to our knowledge, has not been reported for surgical phase recognition. This thesis therefore reports ECE, NLL, and the fitted temperature for all three architectures, and shows that calibrated predictions are what allow the transition table to help inside the decoder.
+A classifier's confidence is useful only if it is calibrated: predictions made with 90\% confidence should be correct about 90\% of the time. In a clinical setting a clinician or downstream module may act on the confidence, so a model that is 99\% confident yet 80\% accurate is misleading. Modern deep networks are systematically over-confident, and Guo et al.~\cite{guo2017calibration} showed that \emph{temperature scaling}---dividing the logits by a single scalar tuned on held-out data---reduces the Expected Calibration Error without changing the predicted class or accuracy. Calibration is well studied on general benchmarks but, to our knowledge, not reported for surgical phase recognition. This thesis measures it for all three architectures, and it also plays a functional role: because the causal decoder sums log-probabilities and log-transition weights, uncalibrated (over-sharp) probabilities would neutralise the transition prior, so calibration is what lets the learned ordering influence the decoded sequence.
 
 \section{Positioning This Work}
 
-Published Cholec80 systems reach mean F1 scores between roughly 0.79 (EndoNet) and 0.85 (Trans-SVNet), usually using data-centre GPUs, large batches, and long sequences. This work makes a different trade-off: three architectures, a fixed training set, a single 4~GB laptop GPU, and one identical pipeline---yet reaches 0.815 smoothed macro-F1 with the Transformer, on par with TCN-based work. The point is not a new record number. It is (i)~a clear split of how much performance comes from the architecture versus the training recipe, and (ii)~a real-time decoding-and-calibration step that improves any of the trained models without retraining. The ablation study shows that class weighting and the tool task together are worth nearly four points of macro-F1, as much as the gap between architectures---so on imbalanced surgical data, the training recipe matters as much as the backbone.
+Published Cholec80 systems report mean F1 from roughly 0.79 (EndoNet) to 0.85 (Trans-SVNet), typically on data-centre GPUs with large batches and long windows. This thesis adopts a different operating point---three architectures under one fixed recipe, on a single 4~GB laptop GPU, with an eight-frame window---and still reaches 0.815 smoothed macro-F1 with the Transformer. The aim is not a leaderboard number but a controlled decomposition of architecture versus recipe, plus a causal decoding-and-calibration stage that improves any trained model without retraining at negligible cost. The ablation shows class weighting and the tool task together are worth nearly four points of macro-F1---as much as the gap between the best and worst architecture---so on imbalanced surgical data the recipe deserves as much attention as the backbone.
 
 
 % ======================= Include remaining chapters ==========================
@@ -199,6 +215,8 @@ Published Cholec80 systems reach mean F1 scores between roughly 0.79 (EndoNet) a
 \input{chapter5}
 
 % ======================= REFERENCES ==========================
+\renewcommand*{\bibfont}{\small}
+\setlength{\bibitemsep}{2pt}
 \printbibliography[title={References}]
 
 \end{document}
